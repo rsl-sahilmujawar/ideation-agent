@@ -4,7 +4,11 @@ A single entry point that runs the ideation pipeline for a project. Each artifac
 the agent asks one question at a time, drafts the artifact, and writes it only after the user approves.
 Artifacts run in order. The next one starts automatically when the previous one is approved and written.
 
-Stages: **Problem Statement** → **Market Research** → **Proof of Concept**.
+Target Inception flow:
+
+**Problem Statement** → **Market Research** → **Business Goals** → **Product Vision** → **Feasibility Study** → **Risk Assessment** → **Proof of Concept**
+
+The current branch runs only the artifact specs that have been implemented and merged.
 
 ## Run it
 
@@ -18,8 +22,8 @@ Set `IDEATION_MODEL` or pass `--model` to use another model, and `OLLAMA_HOST` o
 
 - Type your message at the `you>` prompt. Type `/quit` to stop. Progress is kept.
 - Re-running with the same `--project` resumes at the stage and question where you stopped.
-- Output: `<project>/ideation/problem-statement.md`, then `<project>/ideation/market-research.md`,
-  then `<project>/ideation/proof-of-concept.md`.
+- Output: `<project>/ideation/problem-statement.md`, `<project>/ideation/market-research.md`,
+  the intermediate approved inception artifacts, and `<project>/ideation/proof-of-concept.md`.
 - Progress: `<project>/.state/<artifact>.json`, saved after every turn.
 
 ## Layout

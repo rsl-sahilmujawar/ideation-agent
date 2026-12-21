@@ -3,14 +3,13 @@
 import json
 
 from ideation_agent.artifacts.market_research.spec import SPEC as MR
-from ideation_agent.artifacts.proof_of_concept.spec import SPEC as POC
 from ideation_agent.artifacts.problem_statement.spec import SPEC as PS
 from ideation_agent.pipeline import Pipeline
-from tests.fakes import FakeAnalyst, FakeMarketAnalyst, FakePoCAnalyst, answered, extraction, improvement
+from tests.fakes import FakeAnalyst, FakeMarketAnalyst, answered, extraction, improvement
 
 
-def _factories(ps: FakeAnalyst, mr: FakeMarketAnalyst, poc: FakePoCAnalyst | None = None):
-    analysts = {PS.name: ps, MR.name: mr, POC.name: poc or FakePoCAnalyst()}
+def _factories(ps: FakeAnalyst, mr: FakeMarketAnalyst):
+    analysts = {PS.name: ps, MR.name: mr}
     return lambda spec: analysts[spec.name]
 
 
@@ -27,14 +26,6 @@ def _mr_analyst() -> FakeMarketAnalyst:
     return FakeMarketAnalyst(
         extractions=[extraction([("market-definition", "Campus parking")])],
         responses=[answered(f"mr answer {i}") for i in range(8)],
-        decisions=["approve"],
-    )
-
-
-def _poc_analyst() -> FakePoCAnalyst:
-    return FakePoCAnalyst(
-        extractions=[extraction([("poc-objective", "Validate the critical workflow")])],
-        responses=[answered(f"poc answer {i}") for i in range(15)],
         decisions=["approve"],
     )
 
@@ -127,30 +118,21 @@ def test_completed_stages_are_skipped_on_start(tmp_path):
 
 
 def test_pipeline_reports_completion_when_every_stage_is_done(tmp_path):
-    ps, mr, poc = _ps_analyst(), _mr_analyst(), _poc_analyst()
-    pipe = Pipeline(tmp_path, _factories(ps, mr, poc))
+    ps, mr = _ps_analyst(), _mr_analyst()
+    pipe = Pipeline(tmp_path, _factories(ps, mr))
     _drive_problem_statement_to_approval(pipe)
     pipe.submit("Yes, that is accurate")
     pipe.submit("Campus parking for students")  # Market Research: description, then one reply per question
     for _ in range(8):
         pipe.submit("reply")
     final = pipe.submit("approve")
-    assert final.status == "in_progress"
-    assert final.stage == POC.name
-    assert (tmp_path / "ideation" / "market-research.md").is_file()
-
-    pipe.submit("Validate the critical workflow")
-    for _ in range(15):
-        pipe.submit("reply")
-    final = pipe.submit("approve")
 
     assert final.status == "done"
     assert not final.awaiting_input
     assert (tmp_path / "ideation" / "market-research.md").is_file()
-    assert (tmp_path / "ideation" / "proof-of-concept.md").is_file()
-    assert any("Proof of Concept approved" in m for m in final.messages)
+    assert any("Market Research approved" in m for m in final.messages)
 
-    later = Pipeline(tmp_path, _factories(_ps_analyst(), _mr_analyst(), _poc_analyst())).start()
+    later = Pipeline(tmp_path, _factories(_ps_analyst(), _mr_analyst())).start()
     assert later.status == "done"
     assert "All stages are complete" in later.messages[-1]
 
