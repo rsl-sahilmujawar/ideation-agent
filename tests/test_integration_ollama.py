@@ -11,6 +11,7 @@ import urllib.request
 import pytest
 
 from ideation_agent.artifacts.market_research.spec import SPEC as MR
+from ideation_agent.artifacts.proof_of_concept.spec import SPEC as POC
 from ideation_agent.artifacts.problem_statement.spec import SPEC as PS
 from ideation_agent.core.agent import DEFAULT_HOST, DEFAULT_MODEL, StrandsArtifactAgent
 from ideation_agent.pipeline import Pipeline
@@ -61,6 +62,27 @@ MR_REPLIES = {
     "sources": "Not provided.",
 }
 
+POC_DESCRIPTION = "Evaluate whether the critical campus parking workflow can be demonstrated with existing systems."
+
+POC_REPLIES = {
+    "poc-objective": "Validate the critical parking workflow end to end.",
+    "technical-validation": "Validate whether the existing identity and data systems can support the workflow.",
+    "functional-validation": "Validate that a user can identify and reserve or report a parking issue.",
+    "business-assumptions": "Validate that reducing parking uncertainty provides value to users.",
+    "integration-validation": "No external integration has been confirmed.",
+    "performance-validation": "No performance threshold has been confirmed.",
+    "experiment-priority": "First validate the critical user workflow and required system integration.",
+    "poc-scope": "Use only a limited demonstration of the critical workflow.",
+    "poc-out-of-scope": "A production deployment and unrelated product features.",
+    "success-criteria": "The limited workflow completes and any observed issues are documented.",
+    "failure-criteria": "A blocking issue prevents the critical workflow from completing.",
+    "required-resources": "A technical environment and test data.",
+    "estimated-effort": "Not provided.",
+    "dependencies": "Required system access and test data.",
+    "execution-status": "No experiment has been executed.",
+    "open-questions": "Technology choices and performance thresholds remain TBD.",
+}
+
 
 def _agent_factory(spec):
     return StrandsArtifactAgent(spec, model_id=MODEL, host=HOST)
@@ -77,7 +99,7 @@ def test_extraction_returns_only_known_question_ids_and_finds_obvious_facts():
 
 
 @requires_ollama
-def test_full_pipeline_problem_statement_then_market_research_with_real_model(tmp_path):
+def test_full_pipeline_through_proof_of_concept_with_real_model(tmp_path):
     pipe = Pipeline(tmp_path, _agent_factory)
     result = pipe.start()
     result = pipe.submit(DESCRIPTION)
@@ -92,10 +114,12 @@ def test_full_pipeline_problem_statement_then_market_research_with_real_model(tm
             result = pipe.submit("Yes, that accurately describes it.")
             if pipe.current is not None and pipe.current.spec.name == MR.name and pipe.current.state["workflow"]["resume_at"] == "extract_problem_context":
                 result = pipe.submit(MARKET_DESCRIPTION)
+            if pipe.current is not None and pipe.current.spec.name == POC.name and pipe.current.state["workflow"]["resume_at"] == "extract_problem_context":
+                result = pipe.submit(POC_DESCRIPTION)
             continue
 
         current = wf.state["workflow"]["current_question"]
-        replies = PS_REPLIES if wf.spec.name == PS.name else MR_REPLIES
+        replies = PS_REPLIES if wf.spec.name == PS.name else MR_REPLIES if wf.spec.name == MR.name else POC_REPLIES
         # After two clarifications on the same question, answer "I do not know". That is the designed exit.
         if clarifications.get(current, 0) >= 2:
             text = "I do not know."
@@ -110,11 +134,15 @@ def test_full_pipeline_problem_statement_then_market_research_with_real_model(tm
 
     ps_file = tmp_path / "ideation" / "problem-statement.md"
     mr_file = tmp_path / "ideation" / "market-research.md"
-    assert ps_file.is_file() and mr_file.is_file()
+    poc_file = tmp_path / "ideation" / "proof-of-concept.md"
+    assert ps_file.is_file() and mr_file.is_file() and poc_file.is_file()
 
     ps_text = ps_file.read_text(encoding="utf-8")
     assert ps_text.startswith("# Problem Statement") and "Status: Approved" in ps_text
     mr_text = mr_file.read_text(encoding="utf-8")
     assert mr_text.startswith("# Market Research") and "Status: Approved" in mr_text
+    poc_text = poc_file.read_text(encoding="utf-8")
+    assert poc_text.startswith("# Proof of Concept") and "Status: Approved" in poc_text
     print("\n--- problem-statement.md ---\n" + ps_text)
     print("\n--- market-research.md ---\n" + mr_text)
+    print("\n--- proof-of-concept.md ---\n" + poc_text)
