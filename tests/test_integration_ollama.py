@@ -97,7 +97,7 @@ def _agent_factory(stage):
 
 @requires_ollama
 def test_extraction_returns_only_known_question_ids_and_finds_obvious_facts():
-    agent = StrandsArtifactAgent(PS, model_id=MODEL, host=HOST)
+    agent = PS.make_analyst(model_id=MODEL, host=HOST)
     questions = [{"id": q.id, "question": q.question, "answer": None, "status": "pending"} for q in PS.questions]
     result = agent.extract_context(DESCRIPTION, questions, None)
     ids = {a.question_id for a in result.answers}
