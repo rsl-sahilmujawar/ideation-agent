@@ -1,13 +1,14 @@
-"""Artifact state: the StateGraph state for problem-statement.md, plus JSON persistence.
+"""Artifact state and JSON persistence, shared by every artifact.
 
-Shape (the spec's schema, plus a `workflow` block that records where to resume):
+Shape:
 
     {
-      "name": "problem-statement",
+      "name": "<artifact name>",
       "status": "in_progress" | "done",
-      "detail": "<consolidated problem statement>",
+      "detail": "<preview text shown at approval>",
+      "draft": {...} | null,          # the agent's structured draft
       "questions": [{"id", "question", "answer", "status"}, ...],
-      "workflow": {"resume_at", "current_question", "approved", "prompt"}
+      "workflow": {"resume_at", "current_question", "approved", "prompt", "initial_description"}
     }
 
 Question status is one of: pending, answered, unknown.
@@ -21,30 +22,30 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from .questions import QUESTION_BANK
+from .spec import ArtifactSpec
 
-ARTIFACT_NAME = "problem-statement"
 PENDING, ANSWERED, UNKNOWN = "pending", "answered", "unknown"
 IN_PROGRESS, DONE = "in_progress", "done"
 UNKNOWN_ANSWER = "Unknown"
+RESUME_AT_START = "extract_problem_context"
 
 State = dict[str, Any]
 
 
-def new_state() -> State:
+def new_state(spec: ArtifactSpec) -> State:
     return {
-        "name": ARTIFACT_NAME,
+        "name": spec.name,
         "status": IN_PROGRESS,
         "detail": "",
+        "draft": None,
         "questions": [
-            {"id": q.id, "question": q.question, "answer": None, "status": PENDING}
-            for q in QUESTION_BANK
+            {"id": q.id, "question": q.question, "answer": None, "status": PENDING} for q in spec.questions
         ],
         "workflow": {
-            "resume_at": "extract_problem_context",
+            "resume_at": RESUME_AT_START,
             "current_question": None,
             "approved": False,
-            "prompt": "Describe the business problem you want to address.",
+            "prompt": spec.first_prompt,
         },
     }
 
@@ -67,10 +68,6 @@ def set_answer(state: State, qid: str, answer: str | None, status: str) -> None:
 
 def pending_question_ids(state: State) -> list[str]:
     return [q["id"] for q in state["questions"] if q["status"] == PENDING]
-
-
-def is_complete(state: State) -> bool:
-    return not pending_question_ids(state)
 
 
 def answer_summary(state: State) -> list[dict[str, Any]]:

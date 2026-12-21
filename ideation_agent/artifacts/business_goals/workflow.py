@@ -3,13 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import artifact as artifact_io
-from . import business_goals_state as st
-from .business_goals_agent import (
+from ...core.graph import END, PAUSE, StateGraph, Turn
+from . import state as st
+from .agent import (
     BusinessGoalSpecialist,
     BusinessGoalsAnalyst,
 )
-from .graph import END, PAUSE, StateGraph, Turn
+from .render import render_business_goals
 
 PROJECT_DIR_STATE = Path(".state") / "business-goals.json"
 PROJECT_DIR_PROBLEM = Path("ideation") / "problem-statement.md"
@@ -232,8 +232,8 @@ def generate_artifact(turn: Turn) -> str:
         if reply.strip().lower() != "overwrite":
             turn.say("Not written. The existing file was kept.")
             return END
-    content = artifact_io.render_business_goals(turn.state)
-    artifact_io.write_artifact(path, content)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_business_goals(turn.state), encoding="utf-8")
     turn.context["written"] = path
     return NODE_COMPLETE
 
@@ -284,6 +284,7 @@ class BusinessGoalsWorkflow:
         self.output_path = output_path
         self.graph = build_business_goals_graph()
         self.state: dict | None = None
+        self.background: str | None = None  # read-only context; the inception documents are read from disk
 
     @classmethod
     def for_project(cls, project_dir: Path, analyst: BusinessGoalsAnalyst) -> "BusinessGoalsWorkflow":
@@ -295,10 +296,14 @@ class BusinessGoalsWorkflow:
             output_path=project_dir / PROJECT_DIR_ARTIFACT,
         )
 
+    @property
+    def done(self) -> bool:
+        return self.state is not None and self.state["status"] == st.DONE
+
     def start(self) -> BusinessGoalsWorkflowResult:
         self.state = st.load_state(self.state_path)
         if self.state is not None:
-            return self._result([self.state["workflow"]["prompt"]], paused=True)
+            return self._result([self.state["workflow"]["prompt"]], paused=not self.done)
         self.state = st.new_state()
         return self._run(NODE_LOAD, None)
 

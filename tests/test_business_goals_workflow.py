@@ -1,7 +1,7 @@
 import json
 
-from ideation_agent import business_goals_state as st
-from ideation_agent.business_goals_agent import (
+from ideation_agent.artifacts.business_goals import state as st
+from ideation_agent.artifacts.business_goals.agent import (
     BusinessGoal,
     GoalAnalysisResult,
     GoalDecision,
@@ -12,7 +12,7 @@ from ideation_agent.business_goals_agent import (
     GoalQuestionResult,
     GoalResponseInterpretation,
 )
-from ideation_agent.business_goals_workflow import (
+from ideation_agent.artifacts.business_goals.workflow import (
     APPROVAL_QUESTION,
     BusinessGoalsWorkflow,
 )
