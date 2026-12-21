@@ -1,8 +1,10 @@
-"""A scripted stand-in for the Problem Statement Agent, so workflow tests are deterministic."""
+"""A scripted stand-in for an artifact agent, so workflow tests are deterministic."""
 
 from __future__ import annotations
 
-from ideation_agent.agent import (
+from ideation_agent.artifacts.market_research.spec import MarketDraft
+from ideation_agent.artifacts.problem_statement.spec import ProblemDraft
+from ideation_agent.core.agent import (
     Decision,
     ExtractionResult,
     ImprovementInterpretation,
@@ -38,28 +40,51 @@ def improvement(updates: list[tuple[str, str]]) -> ImprovementInterpretation:
 
 
 class FakeAnalyst:
+    """Scripted analyst for the Problem Statement spec. Replies are consumed in order."""
+
     def __init__(self, extractions=None, responses=None, decisions=None, improvements=None):
         self.extractions = list(extractions or [])
         self.responses = list(responses or [])
         self.decisions = list(decisions or [])
         self.improvements = list(improvements or [])
         self.refine_calls = 0
-        self.asked_questions: list[str] = []  # question IDs the workflow sent to interpret_response
+        self.asked_questions: list[str] = []  # question IDs sent to interpret_response
+        self.backgrounds: list[str | None] = []  # background seen by each call
 
-    def extract_context(self, description, questions):
+    def extract_context(self, description, questions, background=None):
+        self.backgrounds.append(background)
         return self.extractions.pop(0) if self.extractions else ExtractionResult()
 
-    def interpret_response(self, question, user_text, questions):
+    def interpret_response(self, question, user_text, questions, background=None):
         self.asked_questions.append(question["id"])
+        self.backgrounds.append(background)
         return self.responses.pop(0)
 
-    def refine(self, questions):
+    def refine(self, questions, background=None):
         self.refine_calls += 1
         answered_ids = [q["id"] for q in questions if q["status"] != "pending"]
-        return f"Statement v{self.refine_calls} covering {len(answered_ids)} answers"
+        return ProblemDraft(statement=f"Statement v{self.refine_calls} covering {len(answered_ids)} answers")
 
-    def decide(self, statement, user_text):
+    def decide(self, preview, user_text):
         return Decision(decision=self.decisions.pop(0))
 
-    def interpret_improvement(self, questions, statement, user_text):
+    def interpret_improvement(self, questions, preview, user_text, background=None):
         return self.improvements.pop(0)
+
+
+class FakeMarketAnalyst(FakeAnalyst):
+    """Scripted analyst for the Market Research spec: refine returns a MarketDraft."""
+
+    def __init__(self, *args, draft=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.draft = draft or MarketDraft(
+            definition="Campus parking for students and staff.",
+            users_and_jobs=["Students: find a legal parking space"],
+            competitors=[],
+            differentiation=[],
+        )
+
+    def refine(self, questions, background=None):
+        self.refine_calls += 1
+        self.backgrounds.append(background)
+        return self.draft

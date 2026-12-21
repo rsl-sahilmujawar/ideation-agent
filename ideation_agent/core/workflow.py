@@ -1,8 +1,8 @@
-"""Deterministic Problem Statement workflow.
+"""Generic artifact workflow. One engine runs every artifact; the spec supplies questions,
+prompts and rendering.
 
-Nodes decide every transition. The agent (`analyst`) only returns text or
-structured interpretations, and every result is validated here before it
-touches state. Persistence is handled by `ProblemStatementWorkflow`.
+Nodes decide every transition. The agent returns validated structured results only.
+Persistence and resume live in `ArtifactWorkflow`.
 """
 
 from __future__ import annotations
@@ -10,11 +10,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import artifact as artifact_io
 from . import state as st
-from .agent import ProblemStatementAnalyst
+from .agent import ArtifactAnalyst
 from .graph import END, PAUSE, StateGraph, Turn
-from .questions import QUESTION_IDS
+from .spec import ArtifactSpec
 
 NODE_INITIALIZE = "initialize_artifact"
 NODE_EXTRACT = "extract_problem_context"
@@ -28,53 +27,53 @@ NODE_IMPROVE = "process_improvements"
 NODE_GENERATE = "generate_artifact"
 NODE_COMPLETE = "complete_workflow"
 
-PROJECT_DIR_STATE = Path(".state") / "problem-statement.json"
-PROJECT_DIR_ARTIFACT = Path("ideation") / "problem-statement.md"
-
-APPROVAL_QUESTION = (
-    "Does this problem statement accurately represent the problem you want to address, "
-    "or would you like to make any improvements?"
-)
-IMPROVE_PROMPT = "What would you like changed in the problem statement? Describe what is missing or incorrect."
+IMPROVE_PROMPT = "What would you like changed? Describe what is missing or incorrect."
 
 
 # ---------------------------------------------------------------- helpers
+
+def _spec(turn: Turn) -> ArtifactSpec:
+    return turn.context["spec"]
+
+
+def _background(turn: Turn) -> str | None:
+    return turn.context.get("background")
+
 
 def _is_blank(text: str | None) -> bool:
     return text is None or not text.strip()
 
 
-def _valid_id(qid: str) -> bool:
-    return qid in QUESTION_IDS
+def _valid_id(turn: Turn, qid: str) -> bool:
+    return qid in _spec(turn).question_ids
 
 
 def _apply_updates(turn: Turn, updates: list[dict], overwrite: bool) -> None:
-    """Write validated updates to state. Never touches an answered question unless `overwrite` is set."""
-    state = turn.state
+    """Write validated updates. Never touches an answered question unless `overwrite` is set."""
     for upd in updates:
-        entry = st.question_entry(state, upd["id"])
+        entry = st.question_entry(turn.state, upd["id"])
         if entry["status"] == st.ANSWERED and not overwrite:
             continue
-        st.set_answer(state, upd["id"], upd["answer"], upd["status"])
+        st.set_answer(turn.state, upd["id"], upd["answer"], upd["status"])
 
 
 # ---------------------------------------------------------------- nodes
 
 def initialize_artifact(turn: Turn) -> str:
-    """State is created by the caller. Ask for the initial description and wait."""
+    """State is created by the caller. Show the first prompt and wait."""
     return turn.pause(NODE_EXTRACT, turn.state["workflow"]["prompt"])
 
 
 def extract_problem_context(turn: Turn) -> str:
     text = turn.consume()
     if _is_blank(text):
-        return turn.pause(NODE_EXTRACT, "I did not receive a description. Please describe the business problem.")
+        return turn.pause(NODE_EXTRACT, "I did not receive a description. Please describe what you want to document.")
     turn.state["workflow"]["initial_description"] = text.strip()
-    result = turn.analyst.extract_context(text.strip(), st.answer_summary(turn.state))
+    result = turn.analyst.extract_context(text.strip(), st.answer_summary(turn.state), _background(turn))
     turn.context["updates"] = [
         {"id": a.question_id, "answer": a.answer.strip(), "status": st.ANSWERED}
         for a in result.answers
-        if _valid_id(a.question_id) and not _is_blank(a.answer)
+        if _valid_id(turn, a.question_id) and not _is_blank(a.answer)
     ]
     turn.context["overwrite"] = False
     return NODE_UPDATE
@@ -106,7 +105,7 @@ def process_user_response(turn: Turn) -> str:
     if _is_blank(text):
         return turn.pause(NODE_RESPONSE, f"I did not catch an answer. {entry['question']}")
 
-    interp = turn.analyst.interpret_response(entry, text.strip(), st.answer_summary(turn.state))
+    interp = turn.analyst.interpret_response(entry, text.strip(), st.answer_summary(turn.state), _background(turn))
     status = interp.status
     if status == "answered" and _is_blank(interp.answer):
         status = "ambiguous"
@@ -114,16 +113,15 @@ def process_user_response(turn: Turn) -> str:
         clarification = interp.clarification or f"Could you tell me more? {entry['question']}"
         return turn.pause(NODE_RESPONSE, clarification)
 
-    updates: list[dict] = []
     if status == "unknown":
-        updates.append({"id": qid, "answer": st.UNKNOWN_ANSWER, "status": st.UNKNOWN})
+        updates = [{"id": qid, "answer": st.UNKNOWN_ANSWER, "status": st.UNKNOWN}]
     else:
-        updates.append({"id": qid, "answer": interp.answer.strip(), "status": st.ANSWERED})
+        updates = [{"id": qid, "answer": interp.answer.strip(), "status": st.ANSWERED}]
 
     # Corrections apply only to questions that already have an answer. The user's own
-    # correction is allowed to overwrite them; anything else is ignored.
+    # correction may overwrite them; anything aimed at a pending question is ignored.
     for corr in interp.corrections:
-        if not _valid_id(corr.question_id) or corr.question_id == qid or _is_blank(corr.answer):
+        if not _valid_id(turn, corr.question_id) or corr.question_id == qid or _is_blank(corr.answer):
             continue
         if st.question_entry(turn.state, corr.question_id)["status"] == st.PENDING:
             continue
@@ -136,16 +134,18 @@ def process_user_response(turn: Turn) -> str:
 
 
 def refine_problem_statement(turn: Turn) -> str:
-    turn.state["detail"] = turn.analyst.refine(st.answer_summary(turn.state)).strip()
+    draft = turn.analyst.refine(st.answer_summary(turn.state), _background(turn))
+    turn.state["draft"] = draft.model_dump()
+    turn.state["detail"] = _spec(turn).render_preview(turn.state).strip()
     turn.state["workflow"]["approved"] = False
     return NODE_APPROVAL
 
 
 def request_approval(turn: Turn) -> str:
-    """Present the statement and wait. Approval is never assumed."""
+    """Show the draft and wait. Approval is never assumed."""
     text = turn.user_text
     if _is_blank(text):
-        prompt = f"{turn.state['detail']}\n\n{APPROVAL_QUESTION}"
+        prompt = f"{turn.state['detail']}\n\n{_spec(turn).approval_question}"
         return turn.pause(NODE_APPROVAL, prompt)
 
     decision = turn.analyst.decide(turn.state["detail"], text.strip()).decision
@@ -163,7 +163,7 @@ def process_improvements(turn: Turn) -> str:
         return turn.pause(NODE_IMPROVE, IMPROVE_PROMPT)
 
     interp = turn.analyst.interpret_improvement(
-        st.answer_summary(turn.state), turn.state["detail"], text.strip()
+        st.answer_summary(turn.state), turn.state["detail"], text.strip(), _background(turn)
     )
     if interp.status != "clear":
         return turn.pause(NODE_IMPROVE, interp.clarification or IMPROVE_PROMPT)
@@ -171,7 +171,7 @@ def process_improvements(turn: Turn) -> str:
     updates = [
         {"id": u.question_id, "answer": u.answer.strip(), "status": st.ANSWERED}
         for u in interp.updates
-        if _valid_id(u.question_id) and not _is_blank(u.answer)
+        if _valid_id(turn, u.question_id) and not _is_blank(u.answer)
     ]
     if not updates:
         return turn.pause(NODE_IMPROVE, interp.clarification or IMPROVE_PROMPT)
@@ -197,7 +197,8 @@ def generate_artifact(turn: Turn) -> str:
             turn.say("Not written. The existing file was kept and the workflow is still open.")
             return END
 
-    artifact_io.write_artifact(path, artifact_io.render_markdown(turn.state))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_spec(turn).render_artifact(turn.state), encoding="utf-8")
     turn.context["written"] = path
     return NODE_COMPLETE
 
@@ -206,7 +207,7 @@ def complete_workflow(turn: Turn) -> str:
     turn.state["status"] = st.DONE
     turn.state["workflow"]["resume_at"] = None
     turn.state["workflow"]["current_question"] = None
-    turn.say(f"Problem statement approved. Written to {turn.context['written']}")
+    turn.say(f"{_spec(turn).title} approved. Written to {turn.context['written']}")
     return END
 
 
@@ -240,46 +241,57 @@ class WorkflowResult:
     state: dict = field(repr=False)
 
 
-class ProblemStatementWorkflow:
-    """Owns persistence. One instance per project; state survives process restarts."""
+class ArtifactWorkflow:
+    """Runs one artifact. Owns persistence: state is saved after every turn and survives restarts.
 
-    def __init__(self, analyst: ProblemStatementAnalyst, state_path: Path, output_path: Path):
+    `background` is read-only context, for example the text of an approved earlier artifact.
+    """
+
+    def __init__(
+        self,
+        spec: ArtifactSpec,
+        analyst: ArtifactAnalyst,
+        project_dir: Path,
+        background: str | None = None,
+    ):
+        self.spec = spec
         self.analyst = analyst
-        self.state_path = state_path
-        self.output_path = output_path
+        self.background = background
+        self.state_path = project_dir / ".state" / f"{spec.name}.json"
+        self.output_path = project_dir / "ideation" / spec.filename
         self.graph = build_graph()
         self.state: dict | None = None
 
-    @classmethod
-    def for_project(cls, project_dir: Path, analyst: ProblemStatementAnalyst) -> "ProblemStatementWorkflow":
-        return cls(
-            analyst,
-            state_path=project_dir / PROJECT_DIR_STATE,
-            output_path=project_dir / PROJECT_DIR_ARTIFACT,
-        )
+    @property
+    def done(self) -> bool:
+        return self.state is not None and self.state["status"] == st.DONE
 
     def start(self) -> WorkflowResult:
         """Load saved state, or create it and show the first prompt."""
         self.state = st.load_state(self.state_path)
         if self.state is not None:
-            return self._result([self.state["workflow"]["prompt"]], paused=True)
-        self.state = st.new_state()
+            return self._result([self.state["workflow"]["prompt"]], paused=self.state["status"] != st.DONE)
+        self.state = st.new_state(self.spec)
         return self._run(NODE_INITIALIZE, None)
 
     def submit(self, text: str) -> WorkflowResult:
         if self.state is None:
             self.start()
-        if self.state["status"] == st.DONE:
-            return self._result(["This problem statement is already approved and written."], paused=False)
+        if self.done:
+            return self._result([f"{self.spec.title} is already approved and written."], paused=False)
         return self._run(self.state["workflow"]["resume_at"], text)
 
     def _run(self, start: str, text: str | None) -> WorkflowResult:
         turn = Turn(state=self.state, analyst=self.analyst, user_text=text)
-        turn.context["output_path"] = self.output_path
+        turn.context.update(
+            spec=self.spec,
+            output_path=self.output_path,
+            background=self.background,
+        )
         outcome = self.graph.run(turn, start)
         self.state = turn.state
         if outcome == END and self.state["status"] != st.DONE:
-            # A cancelled write stays open; the artifact is still in progress.
+            # A cancelled overwrite leaves the artifact open at the approval point.
             self.state["workflow"]["resume_at"] = NODE_GENERATE if self.state["workflow"]["approved"] else NODE_APPROVAL
         st.save_state(self.state_path, self.state)
         return self._result(turn.messages, paused=outcome == PAUSE)
