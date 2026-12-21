@@ -1,0 +1,182 @@
+"""The shared language-model agent. One class serves every artifact; each artifact supplies its
+prompts and draft shape through an ArtifactSpec.
+
+The agent does language work only. It extracts answers, interprets replies, drafts the artifact
+body and reads approval text. It never decides routing or writes to state; the workflow validates
+every result.
+"""
+
+from __future__ import annotations
+
+from typing import Literal, Protocol
+
+from pydantic import BaseModel, Field
+
+from .spec import ArtifactSpec
+
+DEFAULT_MODEL = "llama3.1:latest"
+DEFAULT_HOST = "http://localhost:11434"
+
+# Rules every artifact shares. Artifact-specific rules live in the spec's system prompt.
+COMMON_RULES = (
+    "Use only the user's own words as facts. Never invent facts, figures, names or sources. "
+    "Unknown answers stay unknown. Do not suggest solutions, technologies, architectures or implementation details."
+)
+
+
+class QuestionAnswer(BaseModel):
+    question_id: str = Field(description="One of the question IDs given in the prompt.")
+    answer: str = Field(description="The answer, in the user's meaning. Do not infer unsupported facts.")
+
+
+class ExtractionResult(BaseModel):
+    answers: list[QuestionAnswer] = Field(
+        default_factory=list,
+        description="Only the questions the text clearly answers. Omit the rest.",
+    )
+
+
+class ResponseInterpretation(BaseModel):
+    status: Literal["answered", "unknown", "ambiguous"] = Field(
+        description="answered: the reply sufficiently answers the current question. "
+        "unknown: the user says they do not know. ambiguous: the reply is unclear or incomplete."
+    )
+    answer: str | None = Field(default=None, description="The answer to the current question, if answered.")
+    clarification: str | None = Field(
+        default=None, description="One short clarification question, if ambiguous."
+    )
+    corrections: list[QuestionAnswer] = Field(
+        default_factory=list,
+        description="Changes the user made to OTHER, previously answered questions.",
+    )
+
+
+class Decision(BaseModel):
+    decision: Literal["approve", "improve", "reject"] = Field(
+        description="approve: the user accepts the draft. improve: the user asks for changes. "
+        "reject: the user says the draft is wrong without saying what to change."
+    )
+
+
+class ImprovementInterpretation(BaseModel):
+    status: Literal["clear", "ambiguous", "no_details"] = Field(
+        description="clear: the changes map to question IDs. ambiguous: unclear what to change. "
+        "no_details: the user rejected the draft but gave no details."
+    )
+    updates: list[QuestionAnswer] = Field(
+        default_factory=list,
+        description="Replacement answers for affected existing question IDs only.",
+    )
+    clarification: str | None = Field(default=None, description="One clarification question, if ambiguous.")
+
+
+class ArtifactAnalyst(Protocol):
+    """What the workflow needs from the language model. Tests supply a fake."""
+
+    def extract_context(self, description: str, questions: list[dict], background: str | None) -> ExtractionResult: ...
+
+    def interpret_response(
+        self, question: dict, user_text: str, questions: list[dict], background: str | None
+    ) -> ResponseInterpretation: ...
+
+    def refine(self, questions: list[dict], background: str | None) -> BaseModel: ...
+
+    def decide(self, preview: str, user_text: str) -> Decision: ...
+
+    def interpret_improvement(
+        self, questions: list[dict], preview: str, user_text: str, background: str | None
+    ) -> ImprovementInterpretation: ...
+
+
+def format_questions(questions: list[dict]) -> str:
+    lines = []
+    for q in questions:
+        if q["status"] == "pending":
+            value = "(not yet answered)"
+        elif q["status"] == "unknown":
+            value = "(user does not know)"
+        else:
+            value = q["answer"]
+        lines.append(f'- id: {q["id"]}\n  question: {q["question"]}\n  current answer: {value}')
+    return "\n".join(lines)
+
+
+def background_block(background: str | None) -> str:
+    if not background:
+        return ""
+    return (
+        "Background from earlier approved artifacts (read-only). It is context only. Do not treat it as a "
+        "source of facts for this artifact.\n"
+        f"{background}\n\n"
+    )
+
+
+class StrandsArtifactAgent:
+    """Strands Agent on Ollama, configured for one artifact. A fresh Agent per call, so no history leaks."""
+
+    def __init__(self, spec: ArtifactSpec, model_id: str = DEFAULT_MODEL, host: str = DEFAULT_HOST):
+        from strands.models.ollama import OllamaModel
+
+        self.spec = spec
+        self._model = OllamaModel(host=host, model_id=model_id, temperature=0.2)
+
+    def _agent(self):
+        from strands import Agent
+
+        system = f"{self.spec.system_prompt}\n\n{COMMON_RULES}"
+        return Agent(model=self._model, system_prompt=system, callback_handler=None)
+
+    def _structured(self, output_model, prompt: str):
+        # Agent.structured_output is deprecated in Strands, but the replacement
+        # (structured_output_model on the call) failed to produce output with llama3.1 in testing.
+        return self._agent().structured_output(output_model, prompt)
+
+    def extract_context(self, description, questions, background):
+        prompt = (
+            "Map the user's description onto the question IDs below. Include only questions the description "
+            "clearly answers. Preserve the user's meaning.\n\n"
+            f"{background_block(background)}"
+            f"Questions:\n{format_questions(questions)}\n\n"
+            f"User description:\n{description}"
+        )
+        return self._structured(ExtractionResult, prompt)
+
+    def interpret_response(self, question, user_text, questions, background):
+        prompt = (
+            f'You asked the user: "{question["question"]}" (id: {question["id"]}).\n'
+            "Decide whether the reply answers it sufficiently. If it does not, mark it ambiguous and write one "
+            "clarification question. If the user says they do not know, mark it unknown. "
+            "If the reply also corrects an earlier answer, list that under corrections using its question ID.\n\n"
+            f"{background_block(background)}"
+            f"Known answers:\n{format_questions(questions)}\n\n"
+            f"User reply:\n{user_text}"
+        )
+        return self._structured(ResponseInterpretation, prompt)
+
+    def refine(self, questions, background):
+        prompt = (
+            f"Draft the {self.spec.title} from the answers below.\n"
+            f"{self.spec.refine_instructions}\n\n"
+            f"{background_block(background)}"
+            f"Answers:\n{format_questions(questions)}"
+        )
+        return self._structured(self.spec.draft_model, prompt)
+
+    def decide(self, preview, user_text):
+        prompt = (
+            f"The user was asked whether this {self.spec.title} accurately represents what they want.\n\n"
+            f"{self.spec.title}:\n{preview}\n\nUser reply:\n{user_text}"
+        )
+        return self._structured(Decision, prompt)
+
+    def interpret_improvement(self, questions, preview, user_text, background):
+        prompt = (
+            "The user does not accept the draft yet. Map their requested change onto EXISTING question IDs only; "
+            "do not create new IDs. Put the replacement answer for each affected question in updates. "
+            "Leave unaffected questions out. If the request is unclear, set status to ambiguous and write one "
+            "clarification question. If they only rejected it without saying what to change, set no_details.\n\n"
+            f"{background_block(background)}"
+            f"Current answers:\n{format_questions(questions)}\n\n"
+            f"Current {self.spec.title}:\n{preview}\n\nUser reply:\n{user_text}"
+        )
+        return self._structured(ImprovementInterpretation, prompt)
