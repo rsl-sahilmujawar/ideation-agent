@@ -4,14 +4,15 @@ import json
 
 import pytest
 
-from ideation_agent import state as st
-from ideation_agent.questions import QUESTION_BANK, QUESTION_IDS
-from ideation_agent.workflow import APPROVAL_QUESTION, ProblemStatementWorkflow
+from ideation_agent.core import state as st
+from ideation_agent.artifacts.problem_statement.spec import QUESTION_BANK, QUESTION_IDS
+from ideation_agent.artifacts.problem_statement.spec import APPROVAL_QUESTION, SPEC
+from ideation_agent.core.workflow import ArtifactWorkflow
 from tests.fakes import FakeAnalyst, ambiguous, answered, extraction, improvement, unknown
 
 
 def make_workflow(tmp_path, analyst):
-    return ProblemStatementWorkflow.for_project(tmp_path, analyst)
+    return ArtifactWorkflow(SPEC, analyst, tmp_path)
 
 
 def statuses(wf):
@@ -25,7 +26,7 @@ def artifact_path(tmp_path):
 # ---------------------------------------------------------------- state and initialization
 
 def test_new_state_has_nine_pending_questions_in_bank_order():
-    s = st.new_state()
+    s = st.new_state(SPEC)
     assert s["name"] == "problem-statement"
     assert s["status"] == "in_progress"
     assert s["detail"] == ""
@@ -52,7 +53,7 @@ def test_start_creates_state_and_asks_for_description(tmp_path):
 
 def test_set_answer_rejects_invalid_status():
     with pytest.raises(ValueError):
-        st.set_answer(st.new_state(), "frequency", "x", "bogus")
+        st.set_answer(st.new_state(SPEC), "frequency", "x", "bogus")
 
 
 # ---------------------------------------------------------------- initial input and sequential collection
@@ -264,7 +265,7 @@ def test_unknown_and_answered_mix_still_reaches_refinement(tmp_path):
 
 
 def test_rejection_asks_for_details_and_returns_to_refinement(tmp_path):
-    from ideation_agent.agent import ImprovementInterpretation
+    from ideation_agent.core.agent import ImprovementInterpretation
 
     # Reject with no details -> no_details; the details reply -> clear update.
     analyst = fully_answered_analyst(decisions=["reject"], improvements=[
@@ -279,7 +280,7 @@ def test_rejection_asks_for_details_and_returns_to_refinement(tmp_path):
     assert analyst.refine_calls == 1
 
     result = wf.submit("No, that is not right")
-    assert result.messages[-1] == "What would you like changed in the problem statement? Describe what is missing or incorrect."
+    assert result.messages[-1] == "What would you like changed? Describe what is missing or incorrect."
     assert not artifact_path(tmp_path).exists()
     assert wf.state["status"] == "in_progress"
 
@@ -292,7 +293,7 @@ def test_rejection_asks_for_details_and_returns_to_refinement(tmp_path):
 
 
 def test_improvement_updates_affected_answers_and_preserves_the_rest(tmp_path):
-    from ideation_agent.agent import ImprovementInterpretation
+    from ideation_agent.core.agent import ImprovementInterpretation
 
     analyst = fully_answered_analyst(decisions=["improve"], improvements=[
         improvement([("affected-users", "Visitors and contractors")]),
@@ -314,7 +315,7 @@ def test_improvement_updates_affected_answers_and_preserves_the_rest(tmp_path):
 
 
 def test_ambiguous_improvement_asks_one_clarification_before_applying(tmp_path):
-    from ideation_agent.agent import ImprovementInterpretation
+    from ideation_agent.core.agent import ImprovementInterpretation
 
     analyst = fully_answered_analyst(decisions=["improve"], improvements=[
         ImprovementInterpretation(status="ambiguous", clarification="Which group is affected?"),
@@ -376,12 +377,13 @@ def test_no_artifact_without_explicit_approval(tmp_path):
 
 
 def test_generate_node_refuses_to_run_unapproved(tmp_path):
-    from ideation_agent.workflow import generate_artifact
-    from ideation_agent.graph import Turn
+    from ideation_agent.core.workflow import generate_artifact
+    from ideation_agent.core.graph import Turn
 
-    s = st.new_state()
+    s = st.new_state(SPEC)
     s["detail"] = "x"
     turn = Turn(state=s, analyst=None)
+    turn.context["spec"] = SPEC
     turn.context["output_path"] = tmp_path / "out.md"
     with pytest.raises(RuntimeError):
         generate_artifact(turn)
@@ -477,7 +479,7 @@ def test_state_file_records_resume_point_after_each_turn(tmp_path):
 
 
 def test_state_save_is_atomic_and_round_trips(tmp_path):
-    s = st.new_state()
+    s = st.new_state(SPEC)
     path = tmp_path / "x" / "state.json"
     st.save_state(path, s)
     assert st.load_state(path) == s
@@ -488,7 +490,7 @@ def test_state_save_is_atomic_and_round_trips(tmp_path):
 # ---------------------------------------------------------------- graph runner
 
 def test_graph_rejects_unknown_route_and_detects_loops():
-    from ideation_agent.graph import StateGraph, Turn, MAX_STEPS
+    from ideation_agent.core.graph import StateGraph, Turn, MAX_STEPS
 
     g = StateGraph()
     g.add_node("a", lambda turn: "missing")
@@ -504,7 +506,7 @@ def test_graph_rejects_unknown_route_and_detects_loops():
 
 
 def test_build_graph_registers_all_eleven_spec_nodes():
-    from ideation_agent.workflow import build_graph
+    from ideation_agent.core.workflow import build_graph
 
     assert set(build_graph().nodes) == {
         "initialize_artifact", "extract_problem_context", "update_question_answers",
@@ -517,9 +519,9 @@ def test_build_graph_registers_all_eleven_spec_nodes():
 # ---------------------------------------------------------------- markdown rendering
 
 def test_markdown_marks_unknown_answers_and_escapes_table_cells():
-    from ideation_agent.artifact import render_markdown
+    from ideation_agent.artifacts.problem_statement.spec import render_artifact as render_markdown
 
-    s = st.new_state()
+    s = st.new_state(SPEC)
     s["detail"] = "## Core problem\n\nParking is scarce."
     st.set_answer(s, "problem-overview", "Cars | bikes\nand vans", "answered")
     st.set_answer(s, "frequency", st.UNKNOWN_ANSWER, "unknown")
@@ -530,7 +532,7 @@ def test_markdown_marks_unknown_answers_and_escapes_table_cells():
 
 
 def test_markdown_refuses_empty_statement():
-    from ideation_agent.artifact import render_markdown
+    from ideation_agent.artifacts.problem_statement.spec import render_artifact as render_markdown
 
     with pytest.raises(ValueError):
-        render_markdown(st.new_state())
+        render_markdown(st.new_state(SPEC))
