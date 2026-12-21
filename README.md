@@ -14,6 +14,13 @@ ollama pull llama3.1    # or set IDEATION_MODEL to a model you have
 ./.venv/bin/python -m ideation_agent --project ./output/my-project
 ```
 
+Run the Business Goals phase after `ideation/problem-statement.md` and
+`ideation/market-research.md` exist:
+
+```bash
+./.venv/bin/python -m ideation_agent --phase business-goals --project ./output/my-project
+```
+
 - Describe the problem, answer the follow-up questions, review the statement, then approve.
 - On approval the file is written to `<project>/ideation/problem-statement.md`.
 - Progress is saved to `<project>/.state/problem-statement.json` after every turn.

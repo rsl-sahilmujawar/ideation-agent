@@ -15,6 +15,10 @@ import sys
 from pathlib import Path
 
 from .agent import DEFAULT_HOST, DEFAULT_MODEL, StrandsProblemStatementAgent
+from .business_goals_agent import DEFAULT_HOST as BUSINESS_GOALS_DEFAULT_HOST
+from .business_goals_agent import DEFAULT_MODEL as BUSINESS_GOALS_DEFAULT_MODEL
+from .business_goals_agent import StrandsBusinessGoalsAgent
+from .business_goals_workflow import BusinessGoalsWorkflow
 from .workflow import ProblemStatementWorkflow
 
 
@@ -23,6 +27,12 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--project", type=Path, required=True, help="Project root. Artifact goes to <project>/ideation/.")
     p.add_argument("--model", default=os.environ.get("IDEATION_MODEL", DEFAULT_MODEL), help="Ollama model name.")
     p.add_argument("--host", default=os.environ.get("OLLAMA_HOST", DEFAULT_HOST), help="Ollama host URL.")
+    p.add_argument(
+        "--phase",
+        choices=("problem-statement", "business-goals"),
+        default="problem-statement",
+        help="AIDLC Inception workflow phase.",
+    )
     return p.parse_args(argv)
 
 
@@ -36,8 +46,19 @@ def main(argv: list[str] | None = None) -> int:
     project: Path = args.project
     project.mkdir(parents=True, exist_ok=True)
 
-    analyst = StrandsProblemStatementAgent(model_id=args.model, host=args.host)
-    workflow = ProblemStatementWorkflow.for_project(project, analyst)
+    if args.phase == "business-goals":
+        analyst = StrandsBusinessGoalsAgent(
+            model_id=os.environ.get("IDEATION_MODEL", BUSINESS_GOALS_DEFAULT_MODEL)
+            if args.model == DEFAULT_MODEL
+            else args.model,
+            host=args.host,
+        )
+        workflow = BusinessGoalsWorkflow.for_project(project, analyst)
+        completed_message = "Business goals approved"
+    else:
+        analyst = StrandsProblemStatementAgent(model_id=args.model, host=args.host)
+        workflow = ProblemStatementWorkflow.for_project(project, analyst)
+        completed_message = "Problem statement approved"
     result = workflow.start()
     _show(result.messages)
 
@@ -53,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         result = workflow.submit(text)
         _show(result.messages)
 
-    print(f"Done. Artifact: {workflow.output_path}")
+    print(f"Done. {completed_message}. Artifact: {workflow.output_path}")
     return 0
 
 
