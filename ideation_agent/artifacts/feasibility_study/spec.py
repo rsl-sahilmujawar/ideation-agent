@@ -165,6 +165,8 @@ def render_artifact(state: dict) -> str:
         "- **Problem Statement:** The approved problem statement is used as read-only background.",
         "- **Market Research:** The approved market research is used as read-only background.",
         "- **Business Goals:** The approved business goals are used as read-only background.",
+        "- **Product Vision:** The approved product vision is used as read-only background.",
+        "- Feasibility analysis must not infer missing predecessor documents or invent their findings.",
         "",
     ]
     lines.extend(_dimension_section("3. Technical Feasibility", technical))

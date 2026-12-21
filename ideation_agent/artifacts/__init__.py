@@ -1,5 +1,12 @@
-"""Registry of artifact stages, in the order the pipeline runs them."""
+"""Registry of artifact stages, in the order the pipeline runs them.
 
-from . import feasibility_study, market_research, problem_statement
+Final Inception order:
+Problem Statement -> Market Research -> Business Goals -> Product Vision ->
+Feasibility Study -> Risk Assessment -> Proof of Concept.
 
-STAGES = (problem_statement.SPEC, market_research.SPEC, feasibility_study.SPEC)
+Specs are appended only after their implementation is available.
+"""
+
+from . import market_research, problem_statement
+
+STAGES = (problem_statement.SPEC, market_research.SPEC)

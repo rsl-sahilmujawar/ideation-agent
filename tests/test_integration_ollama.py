@@ -11,7 +11,6 @@ import urllib.request
 import pytest
 
 from ideation_agent.artifacts.market_research.spec import SPEC as MR
-from ideation_agent.artifacts.feasibility_study.spec import SPEC as FS
 from ideation_agent.artifacts.problem_statement.spec import SPEC as PS
 from ideation_agent.core.agent import DEFAULT_HOST, DEFAULT_MODEL, StrandsArtifactAgent
 from ideation_agent.pipeline import Pipeline
@@ -39,7 +38,6 @@ DESCRIPTION = (
 )
 
 MARKET_DESCRIPTION = "Campus parking for students and staff who commute by car to the main library."
-FEASIBILITY_DESCRIPTION = "Evaluate a campus parking application for students and staff."
 
 PS_REPLIES = {
     "problem-context": "Every weekday morning, when the official car park is full.",
@@ -63,22 +61,6 @@ MR_REPLIES = {
     "sources": "Not provided.",
 }
 
-FS_REPLIES = {
-    "technical-integration": "It must support the university SSO system.",
-    "technical-capabilities": "The solution needs secure data storage and the ability to scale during term time.",
-    "operational-processes": "Campus parking staff would need a simple approval and maintenance workflow.",
-    "operational-resources": "The university IT team will operate and maintain the service.",
-    "financial-budget": "No budget has been confirmed.",
-    "financial-benefits": "Expected benefits include fewer fines and less staff time spent handling complaints.",
-    "legal-regulatory": "Data protection and university retention requirements require review.",
-    "legal-data": "The solution may store names and vehicle records.",
-    "schedule-timeline": "No target launch date has been confirmed.",
-    "schedule-dependencies": "The university SSO integration is an external dependency.",
-    "market-demand": "Students and staff currently face limited parking capacity.",
-    "market-alignment": "The goal is to improve reliable access to parking information and reduce operating complaints.",
-}
-
-
 def _agent_factory(spec):
     return StrandsArtifactAgent(spec, model_id=MODEL, host=HOST)
 
@@ -94,7 +76,7 @@ def test_extraction_returns_only_known_question_ids_and_finds_obvious_facts():
 
 
 @requires_ollama
-def test_full_pipeline_problem_statement_market_research_feasibility_with_real_model(tmp_path):
+def test_full_pipeline_problem_statement_then_market_research_with_real_model(tmp_path):
     pipe = Pipeline(tmp_path, _agent_factory)
     result = pipe.start()
     result = pipe.submit(DESCRIPTION)
@@ -109,12 +91,10 @@ def test_full_pipeline_problem_statement_market_research_feasibility_with_real_m
             result = pipe.submit("Yes, that accurately describes it.")
             if pipe.current is not None and pipe.current.spec.name == MR.name and pipe.current.state["workflow"]["resume_at"] == "extract_problem_context":
                 result = pipe.submit(MARKET_DESCRIPTION)
-            if pipe.current is not None and pipe.current.spec.name == FS.name and pipe.current.state["workflow"]["resume_at"] == "extract_problem_context":
-                result = pipe.submit(FEASIBILITY_DESCRIPTION)
             continue
 
         current = wf.state["workflow"]["current_question"]
-        replies = PS_REPLIES if wf.spec.name == PS.name else MR_REPLIES if wf.spec.name == MR.name else FS_REPLIES
+        replies = PS_REPLIES if wf.spec.name == PS.name else MR_REPLIES
         # After two clarifications on the same question, answer "I do not know". That is the designed exit.
         if clarifications.get(current, 0) >= 2:
             text = "I do not know."
@@ -129,15 +109,11 @@ def test_full_pipeline_problem_statement_market_research_feasibility_with_real_m
 
     ps_file = tmp_path / "ideation" / "problem-statement.md"
     mr_file = tmp_path / "ideation" / "market-research.md"
-    fs_file = tmp_path / "ideation" / "feasibility-study.md"
-    assert ps_file.is_file() and mr_file.is_file() and fs_file.is_file()
+    assert ps_file.is_file() and mr_file.is_file()
 
     ps_text = ps_file.read_text(encoding="utf-8")
     assert ps_text.startswith("# Problem Statement") and "Status: Approved" in ps_text
     mr_text = mr_file.read_text(encoding="utf-8")
     assert mr_text.startswith("# Market Research") and "Status: Approved" in mr_text
-    fs_text = fs_file.read_text(encoding="utf-8")
-    assert fs_text.startswith("# Feasibility Study") and "Status: Approved" in fs_text
     print("\n--- problem-statement.md ---\n" + ps_text)
     print("\n--- market-research.md ---\n" + mr_text)
-    print("\n--- feasibility-study.md ---\n" + fs_text)
