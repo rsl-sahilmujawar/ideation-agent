@@ -85,6 +85,8 @@ The agent has no web access, so the renderer applies the rules, not the model:
 - A competitor is stated as sourced only if the user's own words name it. Otherwise it is marked `[UNVERIFIED]`.
 - A number in model-written text that the user did not supply is marked `[UNVERIFIED]`.
 - The status quo comes from the user's answer, not from the model.
+- Differentiation hypotheses are stated only when the user described a differentiation. A reply such as "Not yet known" or an unknown answer yields a `[TBD]` line instead.
+- Replies that mean no answer ("not known", "not provided", "unknown", "n/a") are treated as unanswered for market size, trends, sources and the status quo.
 
 ## Tests
 

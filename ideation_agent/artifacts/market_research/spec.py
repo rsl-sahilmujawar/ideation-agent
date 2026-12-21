@@ -20,6 +20,12 @@ from ...core.spec import ArtifactSpec, QuestionSpec
 UNVERIFIED = "[UNVERIFIED]"
 TBD = "[TBD]"
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*%?")
+# Replies that mean "no answer", whether or not the user chose the unknown path.
+_NO_ANSWER = re.compile(
+    r"^\s*(not yet known|not known|unknown|not sure|no idea|don'?t know|i don'?t know|n/?a|none|"
+    r"not provided|not applicable|tbd)\.?\s*$",
+    re.IGNORECASE,
+)
 
 QUESTION_BANK: tuple[QuestionSpec, ...] = (
     QuestionSpec("market-definition", "Which market or product category are you looking at, and how is it divided into segments or customer groups?"),
@@ -90,10 +96,12 @@ def _flat(text: str | None) -> str:
 
 
 def _answer(state: dict, qid: str) -> str | None:
+    """The user's answer, or None when there is no real answer (unknown, or a 'not known' reply)."""
     entry = st.question_entry(state, qid)
     if entry["status"] != st.ANSWERED or not entry["answer"]:
         return None
-    return _flat(entry["answer"])
+    text = _flat(entry["answer"])
+    return None if _NO_ANSWER.match(text) else text
 
 
 def _user_input(state: dict) -> str:
@@ -150,7 +158,10 @@ def _competitors(state: dict, draft: dict, user_input: str) -> list[str]:
     return lines
 
 
-def _hypotheses(draft: dict, user_input: str) -> list[str]:
+def _hypotheses(state: dict, draft: dict, user_input: str) -> list[str]:
+    """Hypotheses are drafted only from the user's own differentiation answer. Without one, nothing is stated."""
+    if _answer(state, "differentiation") is None:
+        return [f"- {TBD} The user did not describe how the offering would differ. No hypotheses are stated."]
     lines = [f"- Hypothesis: {_model_line(h, user_input)}" for h in draft.get("differentiation") or [] if _flat(h)]
     return lines or [f"- {TBD} No differentiation hypotheses were drafted."]
 
@@ -183,7 +194,7 @@ def render_body(state: dict) -> str:
         "",
         "## Differentiation Hypotheses",
         "",
-        *_hypotheses(draft, user_input),
+        *_hypotheses(state, draft, user_input),
         "",
         "## Market Size and Trends",
         "",
