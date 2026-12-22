@@ -22,8 +22,7 @@ Set `IDEATION_MODEL` or pass `--model` to use another model, and `OLLAMA_HOST` o
 
 - Type your message at the `you>` prompt. Type `/quit` to stop. Progress is kept.
 - Re-running with the same `--project` resumes at the stage and question where you stopped.
-- Output: `<project>/ideation/problem-statement.md`, `<project>/ideation/market-research.md`,
-  the intermediate approved inception artifacts, and `<project>/ideation/proof-of-concept.md`.
+- Output follows the target sequence. Intermediate artifact files are generated as their specs are merged.
 - Progress: `<project>/.state/<artifact>.json`, saved after every turn.
 
 ## Layout
@@ -42,12 +41,12 @@ ideation_agent/
     __init__.py            STAGES: the pipeline order
     problem_statement/spec.py
     market_research/spec.py
-    proof_of_concept/spec.py
+    feasibility_study/spec.py
 tests/
   fakes.py                 scripted analysts for deterministic tests
   test_workflow.py         Problem Statement workflow
   test_market_research.py  Market Research render guard and workflow
-  test_proof_of_concept.py Proof of Concept workflow
+  test_feasibility_study.py Feasibility Study spec and workflow
   test_pipeline.py         chaining, restart, skipping, background context
   test_integration_ollama.py   real-model tests (marked `integration`)
 ```
