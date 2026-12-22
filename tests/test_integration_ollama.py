@@ -14,6 +14,7 @@ from ideation_agent.artifacts.business_goals import SPEC as BG
 from ideation_agent.artifacts.market_research.spec import SPEC as MR
 from ideation_agent.artifacts.problem_statement.spec import SPEC as PS
 from ideation_agent.artifacts.product_vision.spec import SPEC as PV
+from ideation_agent.artifacts.risk_assessment.spec import SPEC as RA
 from ideation_agent.core.agent import DEFAULT_HOST, DEFAULT_MODEL
 from ideation_agent.pipeline import Pipeline
 
@@ -87,8 +88,19 @@ BG_REPLIES = {
     "dependencies": "None known.",
 }
 
-DESCRIPTIONS = {PS.name: DESCRIPTION, MR.name: MARKET_DESCRIPTION, PV.name: PV_DESCRIPTION}
-REPLIES = {PS.name: PS_REPLIES, MR.name: MR_REPLIES, PV.name: PV_REPLIES}
+RA_DESCRIPTION = "The initiative may see fines rise, budget pressure, and low student take-up of the new process."
+
+RA_REPLIES = {
+    "risk-likelihood": "High for fines, medium for budget pressure.",
+    "risk-impact": "High for fines, low for take-up.",
+    "risk-mitigation": "Not yet known.",
+    "risk-owners": "Facilities team.",
+    "risk-dependencies": "Council enforcement policy.",
+    "risk-tolerance": "Pause if fines rise above the current budget.",
+}
+
+DESCRIPTIONS = {PS.name: DESCRIPTION, MR.name: MARKET_DESCRIPTION, PV.name: PV_DESCRIPTION, RA.name: RA_DESCRIPTION}
+REPLIES = {PS.name: PS_REPLIES, MR.name: MR_REPLIES, PV.name: PV_REPLIES, RA.name: RA_REPLIES}
 
 
 def _agent_factory(stage):
@@ -149,7 +161,8 @@ def test_full_pipeline_all_three_stages_with_real_model(tmp_path):
     for name, heading in (("problem-statement", "# Problem Statement"),
                           ("market-research", "# Market Research"),
                           ("business-goals", "# Business Goals"),
-                          ("product-vision", "# Product Vision")):
+                          ("product-vision", "# Product Vision"),
+                          ("risk-assessment", "# Risk Assessment")):
         path = tmp_path / "ideation" / f"{name}.md"
         assert path.is_file(), f"{name}.md was not written"
         text = path.read_text(encoding="utf-8")

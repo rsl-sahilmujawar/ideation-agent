@@ -4,7 +4,7 @@ A single entry point that runs the ideation pipeline for a project. Each artifac
 the agent asks one question at a time, drafts the artifact, and writes it only after the user approves.
 Artifacts run in order. The next one starts automatically when the previous one is approved and written.
 
-Stages: **Problem Statement** → **Market Research** → **Business Goals** → **Product Vision**.
+Stages: **Problem Statement** → **Market Research** → **Business Goals** → **Product Vision** → **Risk Assessment**.
 
 ## Run it
 
@@ -18,7 +18,7 @@ Set `IDEATION_MODEL` or pass `--model` to use another model, and `OLLAMA_HOST` o
 
 - Type your message at the `you>` prompt. Type `/quit` to stop. Progress is kept.
 - Re-running with the same `--project` resumes at the stage and question where you stopped.
-- Output: `<project>/ideation/problem-statement.md`, `market-research.md`, `business-goals.md`, then `product-vision.md`.
+- Output: `<project>/ideation/problem-statement.md`, `market-research.md`, `business-goals.md`, `product-vision.md`, then `risk-assessment.md`.
 Business Goals reads the approved Problem Statement and Market Research from disk, so it cannot start before they exist.
 Run it in the same command; there is no separate `--phase` flag.
 - Progress: `<project>/.state/<artifact>.json`, saved after every turn.
@@ -41,6 +41,7 @@ ideation_agent/
     market_research/spec.py
     business_goals/            goal-by-goal inception workflow (state, agent, workflow, render, stage)
     product_vision/spec.py     product vision; receives every approved earlier artifact as background
+    risk_assessment/spec.py    business risks; ratings and mitigations shown only when the user gave them
 tests/
   fakes.py                 scripted analysts for deterministic tests
   test_workflow.py         Problem Statement workflow
@@ -61,6 +62,10 @@ expose `SPEC`, and append it to `STAGES` in `artifacts/__init__.py`. No engine c
 4. Each stage gets the text of earlier approved artifacts as read-only background. Market Research does not
    treat that background as a source of market facts.
 5. Nothing is chained from a draft. Approval is never assumed.
+
+## Risk Assessment
+
+Risk Assessment runs last. A risk's likelihood, impact, mitigation and owner appear only when the user gave them. Anything else is `[TBD]`. Model-written ratings that are not High, Medium or Low are discarded.
 
 ## Product Vision and its inputs
 

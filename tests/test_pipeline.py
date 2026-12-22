@@ -167,7 +167,9 @@ def test_improvements_before_approval_keep_the_stage_open(tmp_path):
 def test_default_pipeline_order_is_problem_market_business_goals_then_product_vision():
     from ideation_agent.artifacts import STAGES
 
-    assert [s.name for s in STAGES] == ["problem-statement", "market-research", "business-goals", "product-vision"]
+    assert [s.name for s in STAGES] == [
+        "problem-statement", "market-research", "business-goals", "product-vision", "risk-assessment",
+    ]
 
 
 def test_business_goals_starts_in_the_same_turn_market_research_is_approved(tmp_path):
@@ -192,3 +194,28 @@ def test_business_goals_starts_in_the_same_turn_market_research_is_approved(tmp_
     assert bg.identify_calls == 1  # Business Goals has started its own inception workflow
     background = pipe.current.background
     assert "Problem Statement" in background and "Market Research" in background
+
+
+def test_risk_assessment_starts_in_the_same_turn_the_previous_stage_is_approved(tmp_path):
+    from ideation_agent.artifacts.risk_assessment.spec import SPEC as RA
+    from tests.fakes import FakeAnalyst as _Base
+    from ideation_agent.artifacts.risk_assessment.spec import RiskRegisterDraft
+
+    class RiskAnalyst(_Base):
+        def refine(self, questions, background=None):
+            self.refine_calls += 1
+            self.backgrounds.append(background)
+            return RiskRegisterDraft()
+
+    ra = RiskAnalyst(extractions=[extraction([("risk-known", "Fines")])],
+                     responses=[answered(f"r{i}") for i in range(6)], decisions=["approve"])
+    ps = _ps_analyst()
+    analysts = {PS.name: ps, RA.name: ra}
+    pipe = Pipeline(tmp_path, lambda stage: analysts[stage.name], stages=(PS, RA))
+
+    _drive_problem_statement_to_approval(pipe)
+    result = pipe.submit("Yes, that is accurate")
+
+    assert result.stage == RA.name
+    assert result.messages[-1] == RA.first_prompt
+    assert "Problem Statement" in pipe.current.background
