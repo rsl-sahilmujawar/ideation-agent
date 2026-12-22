@@ -14,8 +14,10 @@ import os
 import sys
 from pathlib import Path
 
+from .artifacts import STAGES
 from .core.agent import DEFAULT_HOST, DEFAULT_MODEL
 from .pipeline import Pipeline, PipelineResult
+from .ui import Terminal, is_notice
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
@@ -26,9 +28,33 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def _show(result: PipelineResult) -> None:
+TITLES = {spec.name: spec.title for spec in STAGES}
+
+
+def _show(term: Terminal, result: PipelineResult, shown_stage: str | None) -> str | None:
+    """Print one result. Agent messages are grouped under one header, and a stage's title is printed
+    before its first agent message, so a notice about the finished stage stays above the next title.
+    Returns the stage shown last."""
+    pending: list[str] = []
+
+    def flush() -> None:
+        nonlocal shown_stage
+        if not pending:
+            return
+        if result.stage is not None and result.stage != shown_stage:
+            term.stage(TITLES.get(result.stage, result.stage))
+            shown_stage = result.stage
+        term.agent(pending)
+        pending.clear()
+
     for message in result.messages:
-        print(f"\n{message}\n")
+        if is_notice(message):
+            flush()
+            term.notice(message)
+        else:
+            pending.append(message)
+    flush()
+    return shown_stage
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -39,20 +65,21 @@ def main(argv: list[str] | None = None) -> int:
         args.project,
         analyst_factory=lambda stage: stage.make_analyst(model_id=args.model, host=args.host),
     )
+    term = Terminal()
     result = pipeline.start()
-    _show(result)
+    shown = _show(term, result, None)
 
     while result.status != "done":
         try:
-            text = input("you> ")
+            text = term.ask()
         except (EOFError, KeyboardInterrupt):
-            print("\nProgress saved. Run again with the same --project to resume.")
+            term.notice("Progress saved. Run again with the same --project to resume.")
             return 0
         if text.strip() == "/quit":
-            print("Progress saved. Run again with the same --project to resume.")
+            term.notice("Progress saved. Run again with the same --project to resume.")
             return 0
         result = pipeline.submit(text)
-        _show(result)
+        shown = _show(term, result, shown)
     return 0
 
 
