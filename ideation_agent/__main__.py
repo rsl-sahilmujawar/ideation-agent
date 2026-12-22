@@ -2,7 +2,7 @@
 
     python -m ideation_agent --project ./my-project [--model llama3.1:latest] [--host http://localhost:11434]
 
-Runs the whole pipeline: Problem Statement first, then Market Research once the first is approved.
+Runs the whole pipeline: Problem Statement, Market Research, then Feasibility Study.
 Artifacts go to <project>/ideation/. Progress is saved after every turn in <project>/.state/.
 Re-running with the same --project resumes. Type /quit to stop; progress is kept.
 """
@@ -14,7 +14,7 @@ import os
 import sys
 from pathlib import Path
 
-from .core.agent import DEFAULT_HOST, DEFAULT_MODEL, StrandsArtifactAgent
+from .core.agent import DEFAULT_HOST, DEFAULT_MODEL
 from .pipeline import Pipeline, PipelineResult
 
 
@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
 
     pipeline = Pipeline(
         args.project,
-        analyst_factory=lambda spec: StrandsArtifactAgent(spec, model_id=args.model, host=args.host),
+        analyst_factory=lambda stage: stage.make_analyst(model_id=args.model, host=args.host),
     )
     result = pipeline.start()
     _show(result)

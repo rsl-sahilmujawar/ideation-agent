@@ -15,9 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .artifacts import STAGES
+from .core.spec import ArtifactSpec  # noqa: F401  (type hints)
 from .core import state as st
-from .core.spec import ArtifactSpec
-from .core.workflow import ArtifactWorkflow
 
 
 @dataclass
@@ -29,7 +28,7 @@ class PipelineResult:
     state: dict | None = field(default=None, repr=False)
 
 
-AnalystFactory = Callable[[ArtifactSpec], object]
+AnalystFactory = Callable[[object], object]  # takes a stage, returns its analyst
 
 
 class Pipeline:
@@ -37,13 +36,13 @@ class Pipeline:
         self,
         project_dir: Path,
         analyst_factory: AnalystFactory,
-        stages: tuple[ArtifactSpec, ...] = STAGES,
+        stages: tuple = STAGES,
     ):
         self.project_dir = project_dir
         self.analyst_factory = analyst_factory
         self.stages = stages
         self.index = 0
-        self.current: ArtifactWorkflow | None = None
+        self.current = None
 
     # ------------------------------------------------------------ helpers
 
@@ -63,14 +62,9 @@ class Pipeline:
                 parts.append(f"### {spec.title}\n\n{path.read_text(encoding='utf-8').strip()}")
         return "\n\n".join(parts) or None
 
-    def _open(self, index: int) -> ArtifactWorkflow:
-        spec = self.stages[index]
-        return ArtifactWorkflow(
-            spec,
-            self.analyst_factory(spec),
-            self.project_dir,
-            background=self._background(index),
-        )
+    def _open(self, index: int):
+        stage = self.stages[index]
+        return stage.open(self.project_dir, self.analyst_factory(stage), self._background(index))
 
     def _all_done_message(self) -> str:
         return f"All stages are complete. Artifacts are in {self.project_dir / 'ideation'}"
