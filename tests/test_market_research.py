@@ -256,7 +256,7 @@ def test_empty_reply_reprompts_without_changing_answers(tmp_path):
 def test_correction_overwrites_an_answered_market_question(tmp_path):
     analyst = _mr_analyst(responses=[answered("Students", corrections=[("market-definition", "Campus parking and bikes")])])
     wf = _start(tmp_path, analyst)
-    wf.submit("Students")
+    wf.submit("Students. And the market is campus parking and bikes, not just parking")
     assert st.question_entry(wf.state, "market-definition")["answer"] == "Campus parking and bikes"
 
 

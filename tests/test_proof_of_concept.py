@@ -104,7 +104,7 @@ def test_no_execution_result_is_fabricated(tmp_path):
     )
     workflow = ArtifactWorkflow(SPEC, analyst, tmp_path)
     workflow.start()
-    workflow.submit("Build a limited workflow demonstration")
+    workflow.submit("Build a limited demonstration to validate the critical workflow")
     for _ in range(15):
         workflow.submit("reply")
     workflow.submit("approve")
@@ -123,7 +123,7 @@ def test_poc_resume_preserves_saved_state(tmp_path):
     )
     workflow = ArtifactWorkflow(SPEC, analyst, tmp_path)
     workflow.start()
-    workflow.submit("Build a limited proof of concept")
+    workflow.submit("Build a limited proof of concept to validate the critical workflow")
     workflow.submit("The critical workflow must complete")
 
     resumed = ArtifactWorkflow(SPEC, FakePoCAnalyst(), tmp_path)

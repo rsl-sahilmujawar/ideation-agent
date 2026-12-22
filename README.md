@@ -116,6 +116,13 @@ Rules the engine enforces, whatever the model returns:
 - **Unknown:** stored as `unknown` with the answer `Unknown`. The question is not asked again.
 - **Corrections:** may overwrite an answer the user already gave. Corrections to pending questions are ignored.
 - **Unknown question IDs** from the model are dropped. Empty answers are never stored.
+- **Grounding** (`core/grounding.py`): an answer the model reads out of your description, a correction it
+  picks out of a reply, and a pre-filled answer (against its quote) are kept only if they add nothing you did not
+  say. Every number must appear in your text, and at least 80% of the content words the answer adds beyond the
+  question's own wording must too (compared by stem). An answer made only of the question's words, such as
+  "High" for "high, medium or low?", is dropped. A dropped answer is not lost: its question is asked.
+- **Non-answers:** an extracted "Unknown", "N/A", "TBD" or similar is not stored as an answer, so the question
+  is still asked.
 - **Overwrite:** an existing artifact file is replaced only after the user replies `overwrite`.
 - **Approval:** `generate_artifact` refuses to run unless the user approved.
 - **Pre-filled answers:** after the description, pending questions may be answered from earlier approved
