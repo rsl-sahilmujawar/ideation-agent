@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ideation_agent.artifacts.business_goals.spec import BusinessGoalItem, BusinessGoalsDraft
 from ideation_agent.artifacts.product_vision.spec import ProductVisionDraft
 from ideation_agent.artifacts.proof_of_concept.spec import PoCAssumption, PoCExperiment, ProofOfConceptDraft
 from ideation_agent.artifacts.market_research.spec import MarketDraft
@@ -200,3 +201,29 @@ class FakePoCAnalyst(FakeAnalyst):
         self.refine_calls += 1
         self.backgrounds.append(background)
         return self.draft
+
+
+class FakeBusinessGoalsAnalyst(FakeAnalyst):
+    """Scripted analyst for the Business Goals spec: refine returns a BusinessGoalsDraft."""
+
+    def __init__(self, *args, draft=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.draft = draft or BusinessGoalsDraft(
+            overview="Give students a reliable way to find a legal parking space.",
+            goals=[
+                BusinessGoalItem(
+                    name="Reduce time spent searching for parking",
+                    description="Students find a legal space without searching the campus.",
+                    priority="High",
+                    target_audience="Students who commute by car",
+                ),
+            ],
+            constraints=["No numeric targets were provided."],
+            assumptions=["The initial rollout serves students only."],
+        )
+
+    def refine(self, questions, background=None):
+        self.refine_calls += 1
+        self.backgrounds.append(background)
+        return self.draft
+

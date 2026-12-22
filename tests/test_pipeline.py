@@ -172,7 +172,7 @@ def test_default_pipeline_order_is_problem_market_business_goals_then_product_vi
 
 def test_business_goals_starts_in_the_same_turn_market_research_is_approved(tmp_path):
     from ideation_agent.artifacts.business_goals import SPEC as BG
-    from tests.test_business_goals_workflow import FakeBusinessGoalsAnalyst
+    from tests.fakes import FakeBusinessGoalsAnalyst
 
     ps, mr = _ps_analyst(), _mr_analyst()
     bg = FakeBusinessGoalsAnalyst()
@@ -189,6 +189,6 @@ def test_business_goals_starts_in_the_same_turn_market_research_is_approved(tmp_
     assert (tmp_path / "ideation" / "market-research.md").is_file()
     assert result.stage == BG.name
     assert result.awaiting_input and result.status == "in_progress"
-    assert bg.identify_calls == 1  # Business Goals has started its own inception workflow
+    assert bg.refine_calls == 0  # Business Goals has started and is asking its first question
     background = pipe.current.background
     assert "Problem Statement" in background and "Market Research" in background
