@@ -9,6 +9,7 @@ from tests.fakes import (
     FakeMarketAnalyst,
     FakePoCAnalyst,
     FakeProductVisionAnalyst,
+    FakeRiskAssessmentAnalyst,
     answered,
 )
 
@@ -18,6 +19,7 @@ ANALYST_BY_STAGE = {
     "business-goals": FakeBusinessGoalsAnalyst,
     "product-vision": FakeProductVisionAnalyst,
     "feasibility-study": FakeFeasibilityAnalyst,
+    "risk-assessment": FakeRiskAssessmentAnalyst,
     "proof-of-concept": FakePoCAnalyst,
 }
 

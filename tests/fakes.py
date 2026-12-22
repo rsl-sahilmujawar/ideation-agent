@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ideation_agent.artifacts.business_goals.spec import BusinessGoalItem, BusinessGoalsDraft
+from ideation_agent.artifacts.risk_assessment.spec import RiskAssessmentDraft, RiskItem
 from ideation_agent.artifacts.product_vision.spec import ProductVisionDraft
 from ideation_agent.artifacts.proof_of_concept.spec import PoCAssumption, PoCExperiment, ProofOfConceptDraft
 from ideation_agent.artifacts.market_research.spec import MarketDraft
@@ -220,6 +221,34 @@ class FakeBusinessGoalsAnalyst(FakeAnalyst):
             ],
             constraints=["No numeric targets were provided."],
             assumptions=["The initial rollout serves students only."],
+        )
+
+    def refine(self, questions, background=None):
+        self.refine_calls += 1
+        self.backgrounds.append(background)
+        return self.draft
+
+
+class FakeRiskAssessmentAnalyst(FakeAnalyst):
+    """Scripted analyst for the Risk Assessment spec: refine returns a RiskAssessmentDraft."""
+
+    def __init__(self, *args, draft=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.draft = draft or RiskAssessmentDraft(
+            summary="The main risk is slow adoption by students.",
+            risks=[
+                RiskItem(
+                    description="Students do not adopt the tool.",
+                    category="Market",
+                    likelihood="Medium",
+                    impact="High",
+                    mitigation="Pilot with one car park first.",
+                    owner="Product owner",
+                    trigger="Fewer than 10% of pilot users return in week two.",
+                ),
+            ],
+            assumptions=["Students are willing to report free spaces."],
+            open_items=["Adoption rate is not yet known."],
         )
 
     def refine(self, questions, background=None):

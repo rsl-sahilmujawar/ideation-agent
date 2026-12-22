@@ -4,11 +4,22 @@ A single entry point that runs the ideation pipeline for a project. Each artifac
 the agent asks one question at a time, drafts the artifact, and writes it only after the user approves.
 Artifacts run in order. The next one starts automatically when the previous one is approved and written.
 
-Target Inception flow:
+Inception flow, in the order the pipeline runs it. Each stage writes one file to `ideation/`:
 
 **Problem Statement** → **Market Research** → **Business Goals** → **Product Vision** → **Feasibility Study** → **Risk Assessment** → **Proof of Concept**
 
-Risk Assessment is not implemented yet, so the pipeline runs the six stages in `artifacts/__init__.py` (STAGES).
+```
+ideation/
+├── problem-statement.md
+├── market-research.md
+├── business-goals.md
+├── product-vision.md
+├── feasibility-study.md
+├── risk-assessment.md
+└── proof-of-concept.md
+```
+
+The order is defined by `STAGES` in `ideation_agent/artifacts/__init__.py`.
 
 ## Run it
 
@@ -44,6 +55,7 @@ ideation_agent/
     business_goals/spec.py
     product_vision/spec.py
     feasibility_study/spec.py
+    risk_assessment/spec.py
     proof_of_concept/spec.py
 tests/
   fakes.py                 scripted analysts for deterministic tests
@@ -52,8 +64,10 @@ tests/
   test_business_goals.py   Business Goals spec and workflow
   test_product_vision.py   Product Vision spec and workflow
   test_feasibility_study.py Feasibility Study spec and workflow
+  test_risk_assessment.py  Risk Assessment rating, render and workflow
   test_proof_of_concept.py Proof of Concept spec and workflow
   test_pipeline.py         chaining, restart, skipping, background context
+  test_pipeline_full_chain.py all seven stages chain in one run
   test_integration_ollama.py   real-model tests (marked `integration`)
 ```
 

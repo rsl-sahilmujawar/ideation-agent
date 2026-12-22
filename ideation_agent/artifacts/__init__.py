@@ -1,6 +1,6 @@
 """Registry of artifact stages, in the order the pipeline runs them.
 
-Final Inception order:
+Final Inception order (matches ideation/ in the project):
 Problem Statement -> Market Research -> Business Goals -> Product Vision ->
 Feasibility Study -> Risk Assessment -> Proof of Concept.
 
@@ -14,6 +14,7 @@ from . import (
     problem_statement,
     product_vision,
     proof_of_concept,
+    risk_assessment,
 )
 
 STAGES = (
@@ -22,5 +23,6 @@ STAGES = (
     business_goals.SPEC,
     product_vision.SPEC,
     feasibility_study.SPEC,
+    risk_assessment.SPEC,
     proof_of_concept.SPEC,
 )
