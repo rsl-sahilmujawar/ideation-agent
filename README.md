@@ -8,7 +8,7 @@ Target Inception flow:
 
 **Problem Statement** → **Market Research** → **Business Goals** → **Product Vision** → **Feasibility Study** → **Risk Assessment** → **Proof of Concept**
 
-The current branch runs only the artifact specs that have been implemented and merged.
+Risk Assessment is not implemented yet, so the pipeline runs the six stages in `artifacts/__init__.py` (STAGES).
 
 ## Run it
 
@@ -41,12 +41,18 @@ ideation_agent/
     __init__.py            STAGES: the pipeline order
     problem_statement/spec.py
     market_research/spec.py
+    business_goals/spec.py
+    product_vision/spec.py
     feasibility_study/spec.py
+    proof_of_concept/spec.py
 tests/
   fakes.py                 scripted analysts for deterministic tests
   test_workflow.py         Problem Statement workflow
   test_market_research.py  Market Research render guard and workflow
+  test_business_goals.py   Business Goals spec and workflow
+  test_product_vision.py   Product Vision spec and workflow
   test_feasibility_study.py Feasibility Study spec and workflow
+  test_proof_of_concept.py Proof of Concept spec and workflow
   test_pipeline.py         chaining, restart, skipping, background context
   test_integration_ollama.py   real-model tests (marked `integration`)
 ```
