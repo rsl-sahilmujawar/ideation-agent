@@ -2,7 +2,7 @@
 
     python -m ideation_agent --project ./my-project [--model llama3.1:latest] [--host http://localhost:11434]
 
-Runs the whole pipeline: Problem Statement first, then Market Research once the first is approved.
+Runs the whole pipeline: Problem Statement, Market Research, then Feasibility Study.
 Artifacts go to <project>/ideation/. Progress is saved after every turn in <project>/.state/.
 Re-running with the same --project resumes. Type /quit to stop; progress is kept.
 """
