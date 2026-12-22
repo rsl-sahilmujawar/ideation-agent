@@ -4,9 +4,15 @@ Final Inception order:
 Problem Statement -> Market Research -> Business Goals -> Product Vision ->
 Feasibility Study -> Risk Assessment -> Proof of Concept.
 
-Specs must be appended here only after their implementation is available.
+Specs are appended only after their implementation is available.
 """
 
-from . import market_research, problem_statement
+from . import business_goals, market_research, problem_statement, product_vision, proof_of_concept
 
-STAGES = (problem_statement.SPEC, market_research.SPEC)
+STAGES = (
+    problem_statement.SPEC,
+    market_research.SPEC,
+    business_goals.SPEC,
+    product_vision.SPEC,
+    proof_of_concept.SPEC,
+)

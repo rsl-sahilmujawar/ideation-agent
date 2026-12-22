@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ideation_agent.artifacts.product_vision.spec import ProductVisionDraft
 from ideation_agent.artifacts.market_research.spec import MarketDraft
 from ideation_agent.artifacts.proof_of_concept.spec import (
     PoCAssumption,
@@ -144,6 +145,28 @@ class FakePoCAnalyst(FakeAnalyst):
             overall_recommendation="Insufficient evidence",
             overall_summary="No actual experiment execution evidence has been provided.",
             conclusion="Plan and execute the smallest focused experiment before deciding.",
+        )
+
+    def refine(self, questions, background=None):
+        self.refine_calls += 1
+        self.backgrounds.append(background)
+        return self.draft
+
+
+class FakeProductVisionAnalyst(FakeAnalyst):
+    """Scripted analyst for the Product Vision spec: refine returns a ProductVisionDraft."""
+
+    def __init__(self, *args, draft=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.draft = draft or ProductVisionDraft(
+            vision="A product that helps students find a legal parking space.",
+            target_users=["Students who commute by car"],
+            value=["Less time searching for parking"],
+            differentiators=[],
+            success_measures=[],
+            principles=["Keep it simple"],
+            out_of_scope=["Enforcing parking rules"],
+            constraints=[],
         )
 
     def refine(self, questions, background=None):
