@@ -1,5 +1,5 @@
-"""Business Goals stage (runs after Market Research, before Product Vision)."""
+"""Business Goals artifact (third stage; runs after Market Research, before Product Vision)."""
 
-from .stage import SPEC
+from .spec import SPEC
 
 __all__ = ["SPEC"]
