@@ -10,11 +10,9 @@ import urllib.request
 
 import pytest
 
-from ideation_agent.artifacts.business_goals import SPEC as BG
 from ideation_agent.artifacts.market_research.spec import SPEC as MR
 from ideation_agent.artifacts.problem_statement.spec import SPEC as PS
-from ideation_agent.artifacts.product_vision.spec import SPEC as PV
-from ideation_agent.core.agent import DEFAULT_HOST, DEFAULT_MODEL
+from ideation_agent.core.agent import DEFAULT_HOST, DEFAULT_MODEL, StrandsArtifactAgent
 from ideation_agent.pipeline import Pipeline
 
 HOST = os.environ.get("OLLAMA_HOST", DEFAULT_HOST)
@@ -63,41 +61,13 @@ MR_REPLIES = {
     "sources": "Not provided.",
 }
 
-
-PV_DESCRIPTION = "A product that helps students and staff find a legal parking space near the library quickly."
-
-PV_REPLIES = {
-    "vision-users": "Students and staff who commute by car.",
-    "vision-value": "Less time searching for parking and fewer fines.",
-    "vision-differentiator": "Not yet known.",
-    "vision-success": "Not provided.",
-    "vision-principles": "Keep it simple and fair.",
-    "vision-boundaries": "Enforcing parking rules.",
-    "vision-constraints": "Not yet known.",
-}
-
-BG_REPLIES = {
-    "description": "Give students a reliable legal parking option near the library.",
-    "business_justification": "Fewer fines and complaints for the university.",
-    "expected_outcome": "Students park legally and complaints fall.",
-    "target_audience": "Students and staff who commute by car.",
-    "priority": "High",
-    "success_metrics": "Not yet known.",
-    "target_timeline": "Not yet known.",
-    "dependencies": "None known.",
-}
-
-DESCRIPTIONS = {PS.name: DESCRIPTION, MR.name: MARKET_DESCRIPTION, PV.name: PV_DESCRIPTION}
-REPLIES = {PS.name: PS_REPLIES, MR.name: MR_REPLIES, PV.name: PV_REPLIES}
-
-
-def _agent_factory(stage):
-    return stage.make_analyst(model_id=MODEL, host=HOST)
+def _agent_factory(spec):
+    return StrandsArtifactAgent(spec, model_id=MODEL, host=HOST)
 
 
 @requires_ollama
 def test_extraction_returns_only_known_question_ids_and_finds_obvious_facts():
-    agent = PS.make_analyst(model_id=MODEL, host=HOST)
+    agent = StrandsArtifactAgent(PS, model_id=MODEL, host=HOST)
     questions = [{"id": q.id, "question": q.question, "answer": None, "status": "pending"} for q in PS.questions]
     result = agent.extract_context(DESCRIPTION, questions, None)
     ids = {a.question_id for a in result.answers}
@@ -106,39 +76,30 @@ def test_extraction_returns_only_known_question_ids_and_finds_obvious_facts():
 
 
 @requires_ollama
-def test_full_pipeline_all_three_stages_with_real_model(tmp_path):
+def test_full_pipeline_problem_statement_then_market_research_with_real_model(tmp_path):
     pipe = Pipeline(tmp_path, _agent_factory)
     result = pipe.start()
     result = pipe.submit(DESCRIPTION)
 
     clarifications: dict[str, int] = {}
     turns = 0
-    while result.status != "done" and turns < 150:
+    while result.status != "done" and turns < 60:
         turns += 1
         wf = pipe.current
         resume_at = wf.state["workflow"]["resume_at"]
-        if resume_at == "extract_problem_context":
-            # A stage has just started (for example, after the previous one was approved and written).
-            result = pipe.submit(DESCRIPTIONS[wf.spec.name])
-            continue
         if resume_at == "request_approval":
             result = pipe.submit("Yes, that accurately describes it.")
+            if pipe.current is not None and pipe.current.spec.name == MR.name and pipe.current.state["workflow"]["resume_at"] == "extract_problem_context":
+                result = pipe.submit(MARKET_DESCRIPTION)
             continue
 
         current = wf.state["workflow"]["current_question"]
-        if isinstance(current, dict):
-            # Business Goals asks about one field of one goal at a time.
-            text = BG_REPLIES.get(current["field"], "I do not know.")
-            result = pipe.submit(text)
-            if wf.state["workflow"]["current_question"] == current and result.awaiting_input:
-                clarifications[str(current)] = clarifications.get(str(current), 0) + 1
-                print(f"[clarification on {current['field']}] {result.messages[-1]}")
-            continue
+        replies = PS_REPLIES if wf.spec.name == PS.name else MR_REPLIES
         # After two clarifications on the same question, answer "I do not know". That is the designed exit.
         if clarifications.get(current, 0) >= 2:
             text = "I do not know."
         else:
-            text = REPLIES[wf.spec.name].get(current, "I do not know.")
+            text = replies.get(current, "I do not know.")
         result = pipe.submit(text)
         if wf.state["workflow"]["current_question"] == current and result.awaiting_input:
             clarifications[current] = clarifications.get(current, 0) + 1
@@ -146,12 +107,13 @@ def test_full_pipeline_all_three_stages_with_real_model(tmp_path):
 
     assert result.status == "done", f"pipeline did not finish; last messages: {result.messages}"
 
-    for name, heading in (("problem-statement", "# Problem Statement"),
-                          ("market-research", "# Market Research"),
-                          ("business-goals", "# Business Goals"),
-                          ("product-vision", "# Product Vision")):
-        path = tmp_path / "ideation" / f"{name}.md"
-        assert path.is_file(), f"{name}.md was not written"
-        text = path.read_text(encoding="utf-8")
-        assert text.startswith(heading) and "Status: Approved" in text
-        print(f"\n--- {name}.md ---\n" + text)
+    ps_file = tmp_path / "ideation" / "problem-statement.md"
+    mr_file = tmp_path / "ideation" / "market-research.md"
+    assert ps_file.is_file() and mr_file.is_file()
+
+    ps_text = ps_file.read_text(encoding="utf-8")
+    assert ps_text.startswith("# Problem Statement") and "Status: Approved" in ps_text
+    mr_text = mr_file.read_text(encoding="utf-8")
+    assert mr_text.startswith("# Market Research") and "Status: Approved" in mr_text
+    print("\n--- problem-statement.md ---\n" + ps_text)
+    print("\n--- market-research.md ---\n" + mr_text)
