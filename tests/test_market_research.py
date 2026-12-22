@@ -356,3 +356,16 @@ def test_full_market_research_flow_writes_guarded_artifact(tmp_path):
     assert "**ParkNow** (direct): an app [UNVERIFIED]" in text
     assert "No hypotheses are stated" in text  # the user never described differentiation
     assert "Cheaper than the official car park" not in text
+
+
+def test_plain_yes_approves_without_asking_the_model(tmp_path):
+    # decisions is empty: if the model were asked, the fake would raise. A plain "yes" must approve in code.
+    replies = ["Students", "Find parking", "Walking", "No named competitors", "Not yet known.", "Not provided", "Not provided", "None"]
+    analyst = _mr_analyst(responses=[answered(r) for r in replies], decisions=[])
+    analyst.draft = MarketDraft(definition="Campus parking.")
+    wf = _start(tmp_path, analyst)
+    for _ in range(8):
+        wf.submit("reply")
+    result = wf.submit("yes")
+    assert result.status == "done"
+    assert (tmp_path / "ideation" / "market-research.md").is_file()
