@@ -37,11 +37,14 @@ class ArtifactSpec:
     def filename(self) -> str:
         return f"{self.name}.md"
 
-    def make_analyst(self, model_id: str | None = None, host: str | None = None):
-        """The language-model agent for this artifact. Imported lazily so the spec stays light to import."""
+    def make_analyst(self, model_id: str | None = None, host: str | None = None, status=None):
+        """The language-model agent for this artifact. Imported lazily so the spec stays light to import.
+        `status`, if given, is called with a short label (e.g. "Drafting the Problem Statement") before each model call."""
         from .agent import DEFAULT_HOST, DEFAULT_MODEL, StrandsArtifactAgent
 
-        return StrandsArtifactAgent(self, model_id=model_id or DEFAULT_MODEL, host=host or DEFAULT_HOST)
+        return StrandsArtifactAgent(
+            self, model_id=model_id or DEFAULT_MODEL, host=host or DEFAULT_HOST, status=status
+        )
 
     def open(self, project_dir, analyst, background: str | None = None):
         """A workflow for this artifact in one project. Same interface as every other stage."""

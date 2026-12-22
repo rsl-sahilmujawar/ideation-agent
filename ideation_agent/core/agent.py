@@ -8,7 +8,9 @@ every result.
 
 from __future__ import annotations
 
-from typing import Literal, Protocol
+import time
+from collections.abc import Callable
+from typing import Literal, Protocol, TypeVar
 
 from pydantic import BaseModel, Field
 
@@ -16,6 +18,35 @@ from .spec import ArtifactSpec
 
 DEFAULT_MODEL = "llama3.1:latest"
 DEFAULT_HOST = "http://localhost:11434"
+DEFAULT_RETRIES = 2  # extra attempts after the first, for each model call
+RETRY_DELAY = 1.0  # seconds before the first retry; doubles on each further retry
+
+T = TypeVar("T")
+StatusFn = Callable[[str], None]
+
+
+class AnalystError(Exception):
+    """A model call failed after every retry. The message is written for the user."""
+
+
+def _is_missing_model(exc: BaseException) -> bool:
+    text = str(exc).lower()
+    return getattr(exc, "status_code", None) == 404 or ("model" in text and "not found" in text)
+
+
+def _is_connection_error(exc: BaseException) -> bool:
+    names = {cls.__name__ for cls in type(exc).__mro__}
+    return bool(names & {"ConnectError", "ConnectionError", "ConnectTimeout"}) or "connection refused" in str(exc).lower()
+
+
+def describe_failure(exc: BaseException, model_id: str, host: str) -> str:
+    """A short, actionable explanation of why a model call failed."""
+    if _is_missing_model(exc):
+        return f"The model '{model_id}' is not available on {host}. Run `ollama pull {model_id}`, or pass --model."
+    if _is_connection_error(exc):
+        return f"Could not reach Ollama at {host}. Check that `ollama serve` is running."
+    detail = " ".join(str(exc).split())[:200] or type(exc).__name__
+    return f"The model did not return a usable reply ({detail})."
 
 # Rules every artifact shares. Artifact-specific rules live in the spec's system prompt.
 COMMON_RULES = (
@@ -70,6 +101,15 @@ class ImprovementInterpretation(BaseModel):
     clarification: str | None = Field(default=None, description="One clarification question, if ambiguous.")
 
 
+# What the user sees while each kind of call runs.
+_LABELS = {
+    ExtractionResult: "Reading your description",
+    ResponseInterpretation: "Reading your answer",
+    Decision: "Reading your reply",
+    ImprovementInterpretation: "Reading your changes",
+}
+
+
 class ArtifactAnalyst(Protocol):
     """What the workflow needs from the language model. Tests supply a fake."""
 
@@ -114,11 +154,39 @@ def background_block(background: str | None) -> str:
 class StrandsArtifactAgent:
     """Strands Agent on Ollama, configured for one artifact. A fresh Agent per call, so no history leaks."""
 
-    def __init__(self, spec: ArtifactSpec, model_id: str = DEFAULT_MODEL, host: str = DEFAULT_HOST):
+    def __init__(
+        self,
+        spec: ArtifactSpec,
+        model_id: str = DEFAULT_MODEL,
+        host: str = DEFAULT_HOST,
+        status: StatusFn | None = None,
+        retries: int = DEFAULT_RETRIES,
+        retry_delay: float = RETRY_DELAY,
+    ):
         from strands.models.ollama import OllamaModel
 
         self.spec = spec
+        self.model_id = model_id
+        self.host = host
+        self.status: StatusFn = status or (lambda _label: None)
+        self.retries = retries
+        self.retry_delay = retry_delay
         self._model = OllamaModel(host=host, model_id=model_id, temperature=0.2)
+
+    def _call(self, label: str, fn: Callable[[], T]) -> T:
+        """Run one model call with retries. Reports progress through `status`.
+        Raises AnalystError, with a message for the user, once every attempt has failed."""
+        delay = self.retry_delay
+        for attempt in range(self.retries + 1):
+            self.status(label if attempt == 0 else f"{label} (retry {attempt} of {self.retries})")
+            try:
+                return fn()
+            except Exception as exc:  # the model, the HTTP client or output validation
+                if attempt == self.retries or _is_missing_model(exc):
+                    raise AnalystError(describe_failure(exc, self.model_id, self.host)) from exc
+                time.sleep(delay)
+                delay *= 2
+        raise AssertionError("unreachable")
 
     def _agent(self, tools: list | None = None):
         from strands import Agent
@@ -137,12 +205,17 @@ class StrandsArtifactAgent:
             f"{background_block(background)}"
             f"Known answers:\n{format_questions(questions)}"
         )
-        return str(self._agent(tools=list(self.spec.tools)).__call__(prompt))
+        return self._call("Researching the web", lambda: str(self._agent(tools=list(self.spec.tools))(prompt)))
+
+    def _label(self, output_model) -> str:
+        if output_model is self.spec.draft_model:
+            return f"Drafting the {self.spec.title}"
+        return _LABELS.get(output_model, "Thinking")
 
     def _structured(self, output_model, prompt: str):
         # Agent.structured_output is deprecated in Strands, but the replacement
         # (structured_output_model on the call) failed to produce output with llama3.1 in testing.
-        return self._agent().structured_output(output_model, prompt)
+        return self._call(self._label(output_model), lambda: self._agent().structured_output(output_model, prompt))
 
     def extract_context(self, description, questions, background):
         prompt = (
