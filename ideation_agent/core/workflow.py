@@ -44,6 +44,20 @@ def _is_blank(text: str | None) -> bool:
     return text is None or not text.strip()
 
 
+# A plain yes is approval. It is decided here, not by the model, so a model that reads "yes"
+# as a change request cannot keep the approval question open forever.
+_AFFIRMATIVE = {
+    "y", "yes", "yes.", "yeah", "yep", "ok", "okay", "approve", "approved", "accept", "looks good",
+    "yes looks good", "yes that is accurate", "yes that's accurate", "that is accurate", "that's accurate",
+    "that is correct", "that's correct", "correct", "accurate", "yes approve", "yes, approve",
+}
+
+
+def _is_affirmative(text: str) -> bool:
+    normalized = " ".join(text.lower().split()).rstrip("!.")
+    return normalized in _AFFIRMATIVE
+
+
 def _valid_id(turn: Turn, qid: str) -> bool:
     return qid in _spec(turn).question_ids
 
@@ -148,7 +162,7 @@ def request_approval(turn: Turn) -> str:
         prompt = f"{turn.state['detail']}\n\n{_spec(turn).approval_question}"
         return turn.pause(NODE_APPROVAL, prompt)
 
-    decision = turn.analyst.decide(turn.state["detail"], text.strip()).decision
+    decision = "approve" if _is_affirmative(text) else turn.analyst.decide(turn.state["detail"], text.strip()).decision
     if decision == "approve":
         turn.consume()
         turn.state["workflow"]["approved"] = True
