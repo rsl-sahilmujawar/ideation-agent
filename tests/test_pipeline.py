@@ -168,7 +168,7 @@ def test_default_pipeline_order_is_problem_market_business_goals_then_product_vi
     from ideation_agent.artifacts import STAGES
 
     assert [s.name for s in STAGES] == [
-        "problem-statement", "market-research", "business-goals", "product-vision", "risk-assessment",
+        "problem-statement", "market-research", "business-goals", "product-vision", "feasibility-study", "risk-assessment", "proof-of-concept",
     ]
 
 
