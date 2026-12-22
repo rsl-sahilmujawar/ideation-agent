@@ -45,7 +45,7 @@ ideation_agent/
   core/                    shared engine, used by every artifact
     spec.py                ArtifactSpec: what defines one artifact (questions, prompts, draft shape, renderers)
     graph.py               small StateGraph runner: named nodes, conditional routes, pause and resume
-    workflow.py            the eleven workflow nodes, and ArtifactWorkflow (persistence and resume)
+    workflow.py            the workflow nodes (the eleven spec nodes plus two for pre-filling), and ArtifactWorkflow (persistence and resume)
     state.py               state schema, question helpers, atomic JSON save and load
     agent.py               the Strands agent on Ollama, configured from a spec; structured-output models
   artifacts/               one folder per artifact; each defines a SPEC
@@ -86,7 +86,9 @@ expose `SPEC`, and append it to `STAGES` in `artifacts/__init__.py`. No engine c
 ## Workflow (per artifact)
 
 ```
-initialize -> (wait: description) -> extract -> update answers -> check
+initialize -> (wait: description) -> extract -> prefill from earlier artifacts
+  offered answers? -> (wait) confirm: ok / ask me / change -> update -> check
+  none offered     -> check
   pending questions? -> ask next -> (wait) process reply -> update -> check ...
   none pending       -> refine -> request approval -> (wait)
      approve         -> generate artifact -> complete
@@ -102,6 +104,12 @@ Rules the engine enforces, whatever the model returns:
 - **Unknown question IDs** from the model are dropped. Empty answers are never stored.
 - **Overwrite:** an existing artifact file is replaced only after the user replies `overwrite`.
 - **Approval:** `generate_artifact` refuses to run unless the user approved.
+- **Pre-filled answers:** after the description, pending questions may be answered from earlier approved
+  artifacts. Each answer must come with a quote that occurs in those artifacts (case, spacing and Markdown marks
+  ignored, at least 12 characters); others are dropped. Answers from the description are never replaced. The
+  offered answers are shown together, each with its quote, and the user replies `ok` to keep them, `ask me` to
+  answer those questions instead, or describes a change. Market Research does not pre-fill, because its facts
+  must come from the user or a sourced web finding (`prefill_from_background=False` in its spec).
 
 ### Model errors and progress
 
@@ -144,6 +152,9 @@ in testing, and the result depends on the search key being set.
 - **Prompt size.** Every stage currently gets the full text of all earlier approved artifacts, in every call. A
   long file can distract the local model and may exceed its context window. Planned: give each stage only the
   sections it needs, and pass the full text only to the draft call. Measure prompt size per call first.
+- **Pre-fill stretches.** The quote check proves the words exist, not that they answer the question. In testing,
+  llama3.1 sometimes turned a business goal into a PoC objective. The quote shown under each answer is there so
+  the user can spot this; a stricter check (or a stronger model) could catch more.
 - **Digests.** A short structured summary of each approved artifact could replace the full text in question and
   check calls. This needs one extra model call per stage, and the summary must keep every fact later stages use.
 - **Research step.** Test the Market Research research step with a real search key and the real model. Check how

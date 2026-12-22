@@ -32,6 +32,9 @@ class ArtifactSpec:
     render_preview: Callable[[State], str]  # text shown for approval, from state["draft"]
     render_artifact: Callable[[State], str]  # final Markdown, written on approval
     tools: tuple = ()  # callable tools the agent may use in a research step before drafting; empty means none
+    # Whether pending questions may be pre-filled from earlier approved artifacts, for the user to confirm.
+    # Off for a stage whose rules forbid using that background as a source of facts.
+    prefill_from_background: bool = True
 
     @property
     def filename(self) -> str:

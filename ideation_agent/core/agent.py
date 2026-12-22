@@ -67,6 +67,19 @@ class ExtractionResult(BaseModel):
     )
 
 
+class PrefillAnswer(BaseModel):
+    question_id: str = Field(description="One of the question IDs given in the prompt.")
+    answer: str = Field(description="The answer, stated only as far as the background supports it.")
+    quote: str = Field(description="The exact words from the background that support the answer, copied verbatim.")
+
+
+class PrefillResult(BaseModel):
+    answers: list[PrefillAnswer] = Field(
+        default_factory=list,
+        description="Only questions the background answers directly. Omit the rest. Empty if none.",
+    )
+
+
 class ResponseInterpretation(BaseModel):
     status: Literal["answered", "unknown", "ambiguous"] = Field(
         description="answered: the reply sufficiently answers the current question. "
@@ -104,6 +117,7 @@ class ImprovementInterpretation(BaseModel):
 # What the user sees while each kind of call runs.
 _LABELS = {
     ExtractionResult: "Reading your description",
+    PrefillResult: "Checking your earlier documents",
     ResponseInterpretation: "Reading your answer",
     Decision: "Reading your reply",
     ImprovementInterpretation: "Reading your changes",
@@ -114,6 +128,8 @@ class ArtifactAnalyst(Protocol):
     """What the workflow needs from the language model. Tests supply a fake."""
 
     def extract_context(self, description: str, questions: list[dict], background: str | None) -> ExtractionResult: ...
+
+    def prefill(self, questions: list[dict], background: str) -> PrefillResult: ...
 
     def interpret_response(
         self, question: dict, user_text: str, questions: list[dict], background: str | None
@@ -226,6 +242,17 @@ class StrandsArtifactAgent:
             f"User description:\n{description}"
         )
         return self._structured(ExtractionResult, prompt)
+
+    def prefill(self, questions, background):
+        prompt = (
+            "Earlier approved documents for this initiative are below. For each question, check whether the "
+            "documents already answer it directly. If they do, give the answer and copy the exact supporting words "
+            "from the documents into quote. Do not guess, combine or extend what the documents say. "
+            "Leave out every question the documents do not answer directly.\n\n"
+            f"Earlier approved documents:\n{background}\n\n"
+            f"Questions:\n{format_questions(questions)}"
+        )
+        return self._structured(PrefillResult, prompt)
 
     def interpret_response(self, question, user_text, questions, background):
         prompt = (

@@ -265,4 +265,6 @@ SPEC = ArtifactSpec(
     render_preview=render_preview,
     render_artifact=render_artifact,
     tools=(web_search, web_fetch),
+    # Market facts must come from the user or a sourced web finding, never from earlier artifacts.
+    prefill_from_background=False,
 )

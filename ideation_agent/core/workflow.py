@@ -8,6 +8,7 @@ Persistence and resume live in `ArtifactWorkflow`.
 from __future__ import annotations
 
 import copy
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from .spec import ArtifactSpec
 
 NODE_INITIALIZE = "initialize_artifact"
 NODE_EXTRACT = "extract_problem_context"
+NODE_PREFILL = "prefill_from_background"
+NODE_CONFIRM_PREFILL = "confirm_prefilled_answers"
 NODE_UPDATE = "update_question_answers"
 NODE_CHECK = "check_question_completeness"
 NODE_ASK = "ask_next_question"
@@ -30,6 +33,12 @@ NODE_COMPLETE = "complete_workflow"
 
 IMPROVE_PROMPT = "What would you like changed? Describe what is missing or incorrect."
 MODEL_ERROR_PREFIX = "Model error:"
+PREFILL_INTRO = "I filled in these answers from your earlier approved documents:"
+PREFILL_QUESTION = (
+    "Reply 'ok' to keep them, 'ask me' to answer these questions yourself, or tell me what to change."
+)
+MIN_QUOTE_CHARS = 12  # a shorter "quote" matches too easily to prove anything
+MAX_QUOTE_SHOWN = 160
 
 
 # ---------------------------------------------------------------- helpers
@@ -58,6 +67,24 @@ _AFFIRMATIVE = {
 def _is_affirmative(text: str) -> bool:
     normalized = " ".join(text.lower().split()).rstrip("!.")
     return normalized in _AFFIRMATIVE
+
+
+# Replies that turn the pre-filled answers down, so their questions are asked as usual.
+_DECLINE = {"no", "nope", "ask me", "ask me instead", "ask", "discard", "discard them", "none", "reject", "no thanks"}
+
+
+def _normalize(text: str) -> str:
+    return " ".join(re.sub(r"[*_`|>#\"“”'‘’]", " ", text).lower().split())
+
+
+def _is_decline(text: str) -> bool:
+    return _normalize(text).rstrip("!.") in _DECLINE
+
+
+def _quoted_in(quote: str, background: str) -> bool:
+    """True only if the quote really occurs in the background, ignoring case, spacing and Markdown marks."""
+    q = _normalize(quote)
+    return len(q) >= MIN_QUOTE_CHARS and q in _normalize(background)
 
 
 def _valid_id(turn: Turn, qid: str) -> bool:
@@ -92,6 +119,87 @@ def extract_problem_context(turn: Turn) -> str:
         if _valid_id(turn, a.question_id) and not _is_blank(a.answer)
     ]
     turn.context["overwrite"] = False
+    return NODE_PREFILL
+
+
+def prefill_from_background(turn: Turn) -> str:
+    """Apply what the description answered, then offer answers from earlier approved artifacts.
+
+    Each offered answer must come with a quote that really occurs in the background; the rest are dropped.
+    Offered answers are stored as answered, so they are not asked, but the user confirms them first."""
+    _apply_updates(turn, turn.context.pop("updates", []), turn.context.get("overwrite", False))
+    background = _background(turn)
+    pending = st.pending_question_ids(turn.state)
+    if not (_spec(turn).prefill_from_background and background and pending):
+        return NODE_CHECK
+
+    summary = [q for q in st.answer_summary(turn.state) if q["id"] in pending]
+    result = turn.analyst.prefill(summary, background)
+    offered: list[str] = []
+    quotes: dict[str, str] = {}
+    for item in result.answers:
+        qid, answer = item.question_id, (item.answer or "").strip()
+        if qid not in pending or qid in offered or not answer or not _quoted_in(item.quote or "", background):
+            continue
+        st.set_answer(turn.state, qid, answer, st.ANSWERED)
+        offered.append(qid)
+        quotes[qid] = " ".join(item.quote.split())
+    if not offered:
+        return NODE_CHECK
+
+    turn.state["workflow"]["prefilled"] = offered
+    turn.state["workflow"]["prefill_quotes"] = quotes
+    return turn.pause(NODE_CONFIRM_PREFILL, _prefill_prompt(turn, offered))
+
+
+def _clear_prefill(turn: Turn) -> None:
+    turn.state["workflow"]["prefilled"] = []
+    turn.state["workflow"]["prefill_quotes"] = {}
+
+
+def _prefill_prompt(turn: Turn, qids: list[str]) -> str:
+    """Each offered answer with the words it rests on, so the user can see when the model stretched them."""
+    quotes = turn.state["workflow"].get("prefill_quotes") or {}
+    lines = [PREFILL_INTRO, ""]
+    for n, qid in enumerate(qids, 1):
+        entry = st.question_entry(turn.state, qid)
+        lines.append(f"{n}. {entry['question']}\n   {entry['answer']}")
+        if qid in quotes:
+            quote = quotes[qid] if len(quotes[qid]) <= MAX_QUOTE_SHOWN else quotes[qid][: MAX_QUOTE_SHOWN - 1] + "…"
+            lines.append(f"   Based on: “{quote}”")
+    return "\n".join(lines + ["", PREFILL_QUESTION])
+
+
+def confirm_prefilled_answers(turn: Turn) -> str:
+    text = turn.consume()
+    offered: list[str] = turn.state["workflow"].get("prefilled") or []
+    if _is_blank(text):
+        return turn.pause(NODE_CONFIRM_PREFILL, _prefill_prompt(turn, offered))
+
+    if _is_affirmative(text):
+        _clear_prefill(turn)
+        return NODE_CHECK
+    if _is_decline(text):
+        for qid in offered:
+            st.set_answer(turn.state, qid, None, st.PENDING)
+        _clear_prefill(turn)
+        return NODE_CHECK
+
+    # A change: map it onto the offered questions only. Offered answers it does not touch are kept.
+    interp = turn.analyst.interpret_improvement(
+        st.answer_summary(turn.state), _prefill_prompt(turn, offered), text.strip(), _background(turn)
+    )
+    updates = [
+        {"id": u.question_id, "answer": u.answer.strip(), "status": st.ANSWERED}
+        for u in interp.updates
+        if u.question_id in offered and not _is_blank(u.answer)
+    ]
+    if interp.status != "clear" or not updates:
+        clarification = interp.clarification or PREFILL_QUESTION
+        return turn.pause(NODE_CONFIRM_PREFILL, clarification)
+    _clear_prefill(turn)
+    turn.context["updates"] = updates
+    turn.context["overwrite"] = True
     return NODE_UPDATE
 
 
@@ -232,6 +340,8 @@ def build_graph() -> StateGraph:
     nodes = {
         NODE_INITIALIZE: initialize_artifact,
         NODE_EXTRACT: extract_problem_context,
+        NODE_PREFILL: prefill_from_background,
+        NODE_CONFIRM_PREFILL: confirm_prefilled_answers,
         NODE_UPDATE: update_question_answers,
         NODE_CHECK: check_question_completeness,
         NODE_ASK: ask_next_question,
