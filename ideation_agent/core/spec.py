@@ -31,6 +31,7 @@ class ArtifactSpec:
     approval_question: str
     render_preview: Callable[[State], str]  # text shown for approval, from state["draft"]
     render_artifact: Callable[[State], str]  # final Markdown, written on approval
+    tools: tuple = ()  # callable tools the agent may use in a research step before drafting; empty means none
 
     @property
     def filename(self) -> str:

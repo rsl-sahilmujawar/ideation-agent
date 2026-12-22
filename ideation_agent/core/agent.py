@@ -120,11 +120,24 @@ class StrandsArtifactAgent:
         self.spec = spec
         self._model = OllamaModel(host=host, model_id=model_id, temperature=0.2)
 
-    def _agent(self):
+    def _agent(self, tools: list | None = None):
         from strands import Agent
 
         system = f"{self.spec.system_prompt}\n\n{COMMON_RULES}"
-        return Agent(model=self._model, system_prompt=system, callback_handler=None)
+        return Agent(model=self._model, system_prompt=system, tools=tools or None, callback_handler=None)
+
+    def _research(self, questions, background) -> str:
+        """Tool-using step, run before drafting when the spec has tools. Returns findings as plain text.
+        Each finding must carry the URL it came from; the renderer drops any that do not."""
+        prompt = (
+            f"Research the {self.spec.title} for the initiative below using your tools. "
+            "Search first, then read only the pages that look relevant. "
+            "Reply with one line per finding: the finding in one sentence, then its source URL. "
+            "Include only facts a page states. If nothing useful is found, say so.\n\n"
+            f"{background_block(background)}"
+            f"Known answers:\n{format_questions(questions)}"
+        )
+        return str(self._agent(tools=list(self.spec.tools)).__call__(prompt))
 
     def _structured(self, output_model, prompt: str):
         # Agent.structured_output is deprecated in Strands, but the replacement
@@ -154,10 +167,17 @@ class StrandsArtifactAgent:
         return self._structured(ResponseInterpretation, prompt)
 
     def refine(self, questions, background):
+        research = self._research(questions, background) if self.spec.tools else ""
+        research_block = (
+            f"Web research findings (each with its source URL; use only these for web facts):\n{research}\n\n"
+            if research
+            else ""
+        )
         prompt = (
             f"Draft the {self.spec.title} from the answers below.\n"
             f"{self.spec.refine_instructions}\n\n"
             f"{background_block(background)}"
+            f"{research_block}"
             f"Answers:\n{format_questions(questions)}"
         )
         return self._structured(self.spec.draft_model, prompt)

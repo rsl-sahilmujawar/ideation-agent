@@ -105,14 +105,40 @@ Rules the engine enforces, whatever the model returns:
 
 ### Market Research guard
 
-The agent has no web access, so the renderer applies the rules, not the model:
+The renderer applies the rules, not the model:
 
-- Market size, trends and sources come only from the user's answers. Otherwise they are `[TBD]`.
+- Market size, trends and sources come from the user's answers, or from a web finding that has a source URL. Otherwise they are `[TBD]`.
+- A web finding without an `http`/`https` URL is dropped.
 - A competitor is stated as sourced only if the user's own words name it. Otherwise it is marked `[UNVERIFIED]`.
 - A number in model-written text that the user did not supply is marked `[UNVERIFIED]`.
 - The status quo comes from the user's answer, not from the model.
 - Differentiation hypotheses are stated only when the user described a differentiation. A reply such as "Not yet known" or an unknown answer yields a `[TBD]` line instead.
 - Replies that mean no answer ("not known", "not provided", "unknown", "n/a") are treated as unanswered for market size, trends, sources and the status quo.
+
+## Tools
+
+Market Research is the only stage with tools. Before drafting, it runs a research step with two read-only tools
+(`ideation_agent/tools/web.py`):
+
+- `web_search` uses the Brave Search API. Set `BRAVE_API_KEY` to enable it. Without the key it reports
+  "not configured", and the stage drafts from the user's answers only.
+- `web_fetch` reads one `http`/`https` page as text, shortened to about 6,000 characters. Binary files and other
+  addresses are refused.
+
+Each finding must come with its URL. The research step is slow on the local model: one call took about 140 seconds
+in testing, and the result depends on the search key being set.
+
+## Future improvements
+
+- **Prompt size.** Every stage currently gets the full text of all earlier approved artifacts, in every call. A
+  long file can distract the local model and may exceed its context window. Planned: give each stage only the
+  sections it needs, and pass the full text only to the draft call. Measure prompt size per call first.
+- **Digests.** A short structured summary of each approved artifact could replace the full text in question and
+  check calls. This needs one extra model call per stage, and the summary must keep every fact later stages use.
+- **Research step.** Test the Market Research research step with a real search key and the real model. Check how
+  often the model calls the tools, and how long each call takes.
+- **Feasibility Study.** It has its own "Risk Assessment" section that overlaps with the Risk Assessment stage.
+  Decide which one owns the risks.
 
 ## Tests
 
