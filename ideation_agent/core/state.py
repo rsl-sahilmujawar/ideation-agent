@@ -78,7 +78,7 @@ def answer_summary(state: State) -> list[dict[str, Any]]:
     ]
 
 
-def save_state(path: Path, state: State) -> None:
+def save_state(path: Path, state: Any) -> None:
     """Write state atomically so an interrupted save cannot leave half-written JSON."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=".json")
@@ -93,7 +93,8 @@ def save_state(path: Path, state: State) -> None:
         raise
 
 
-def load_state(path: Path) -> State | None:
+def load_state(path: Path) -> Any:
+    """Load JSON written by save_state (a state dict, or a list of them for undo history). None if absent."""
     if not path.is_file():
         return None
     return json.loads(path.read_text(encoding="utf-8"))
