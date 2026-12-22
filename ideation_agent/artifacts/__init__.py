@@ -7,7 +7,14 @@ Feasibility Study -> Risk Assessment -> Proof of Concept.
 Specs are appended only after their implementation is available.
 """
 
-from . import business_goals, feasibility_study, market_research, problem_statement, product_vision
+from . import (
+    business_goals,
+    feasibility_study,
+    market_research,
+    problem_statement,
+    product_vision,
+    proof_of_concept,
+)
 
 STAGES = (
     problem_statement.SPEC,
@@ -15,4 +22,5 @@ STAGES = (
     business_goals.SPEC,
     product_vision.SPEC,
     feasibility_study.SPEC,
+    proof_of_concept.SPEC,
 )

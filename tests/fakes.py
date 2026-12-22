@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ideation_agent.artifacts.product_vision.spec import ProductVisionDraft
+from ideation_agent.artifacts.proof_of_concept.spec import PoCAssumption, PoCExperiment, ProofOfConceptDraft
 from ideation_agent.artifacts.market_research.spec import MarketDraft
 from ideation_agent.artifacts.feasibility_study.spec import FeasibilityDraft, DimensionFinding
 from ideation_agent.artifacts.problem_statement.spec import ProblemDraft
@@ -136,6 +137,63 @@ class FakeProductVisionAnalyst(FakeAnalyst):
             principles=["Keep it simple"],
             out_of_scope=["Enforcing parking rules"],
             constraints=[],
+        )
+
+    def refine(self, questions, background=None):
+        self.refine_calls += 1
+        self.backgrounds.append(background)
+        return self.draft
+
+
+class FakePoCAnalyst(FakeAnalyst):
+    """Scripted analyst for the Proof of Concept spec."""
+
+    def __init__(self, *args, draft=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.draft = draft or ProofOfConceptDraft(
+            executive_summary="A focused PoC should validate the highest-priority technical and functional uncertainties.",
+            poc_objectives=["Demonstrate that the critical user workflow can work."],
+            assumptions=[
+                PoCAssumption(
+                    assumption_id="assumption-1",
+                    description="The critical workflow can be demonstrated with existing data.",
+                    validation_priority="Critical",
+                    status="Requires Validation",
+                )
+            ],
+            in_scope=["The critical user workflow", "One required integration"],
+            out_of_scope=["Full production deployment", "Unrelated product features"],
+            experiments=[
+                PoCExperiment(
+                    experiment_id="experiment-1",
+                    name="Validate critical workflow",
+                    objective="Demonstrate the critical workflow end to end.",
+                    related_assumption="assumption-1",
+                    description="Build a limited implementation and exercise the critical workflow.",
+                    validation_approach="Controlled user and system validation.",
+                    expected_outcome="The workflow completes without a blocking technical issue.",
+                    success_criteria=["The critical workflow completes."],
+                    failure_criteria=["A blocking technical issue prevents completion."],
+                    required_resources=["A technical implementation environment"],
+                    dependencies=["Required test data"],
+                    estimated_effort="TBD",
+                    execution_status="Proposed",
+                    observed_results="Pending",
+                    evidence=[],
+                    deviations="Pending",
+                    issues=[],
+                    final_conclusion="Pending",
+                )
+            ],
+            technical_approach=["Use the technologies already established in approved project context."],
+            resource_requirements=["TBD"],
+            validation_criteria=["Execution evidence is required; planning alone is insufficient."],
+            risks=["A required dependency may be unavailable."],
+            dependencies=["Required test data"],
+            open_questions=["The exact success thresholds are TBD."],
+            overall_recommendation="Insufficient evidence",
+            overall_summary="No actual experiment execution evidence has been provided.",
+            conclusion="Plan and execute the smallest focused experiment before deciding.",
         )
 
     def refine(self, questions, background=None):
