@@ -8,6 +8,7 @@ every result.
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 from typing import Literal, Protocol, TypeVar
@@ -18,6 +19,13 @@ from .spec import ArtifactSpec
 
 DEFAULT_MODEL = "llama3.1:latest"
 DEFAULT_HOST = "http://localhost:11434"
+# Context window, in tokens, asked of Ollama for every call. Ollama's own default is small (2,048 or 4,096,
+# depending on version and free memory) and it cuts longer prompts from the start without an error, which drops
+# the system prompt. llama3.1 supports 131,072; 16,384 fits every prompt this pipeline makes, with room for output.
+DEFAULT_NUM_CTX = 16384
+CHARS_PER_TOKEN = 4.0  # measured about 4.8 for llama3.1 on these prompts; lower, so the estimate errs high
+OUTPUT_RESERVE = 2048  # tokens kept free for the reply
+MAX_TOOL_CALLS = 6  # per research step; llama3.1 otherwise retries a failing tool without end
 DEFAULT_RETRIES = 2  # extra attempts after the first, for each model call
 RETRY_DELAY = 1.0  # seconds before the first retry; doubles on each further retry
 
@@ -167,6 +175,31 @@ def background_block(background: str | None) -> str:
     )
 
 
+class ToolBudget:
+    """Strands hook: allows `limit` tool calls in one invocation, then cancels further calls and ends the loop."""
+
+    def __init__(self, limit: int):
+        self.limit = limit
+        self.calls = 0
+        self.exhausted = False
+
+    def register_hooks(self, registry, **_kwargs) -> None:
+        from strands.hooks import BeforeToolCallEvent
+
+        registry.add_callback(BeforeToolCallEvent, self.before_tool_call)
+
+    def before_tool_call(self, event) -> None:
+        self.calls += 1
+        if self.calls > self.limit:
+            self.exhausted = True
+            event.cancel_tool = f"Tool limit of {self.limit} calls reached."
+            event.agent.cancel(after_current_tools=True)
+
+
+def estimate_tokens(*texts: str) -> int:
+    return int(sum(len(t) for t in texts) / CHARS_PER_TOKEN)
+
+
 class StrandsArtifactAgent:
     """Strands Agent on Ollama, configured for one artifact. A fresh Agent per call, so no history leaks."""
 
@@ -178,6 +211,7 @@ class StrandsArtifactAgent:
         status: StatusFn | None = None,
         retries: int = DEFAULT_RETRIES,
         retry_delay: float = RETRY_DELAY,
+        num_ctx: int = DEFAULT_NUM_CTX,
     ):
         from strands.models.ollama import OllamaModel
 
@@ -187,7 +221,21 @@ class StrandsArtifactAgent:
         self.status: StatusFn = status or (lambda _label: None)
         self.retries = retries
         self.retry_delay = retry_delay
-        self._model = OllamaModel(host=host, model_id=model_id, temperature=0.2)
+        self.num_ctx = num_ctx
+        self._model = OllamaModel(host=host, model_id=model_id, temperature=0.2, options={"num_ctx": num_ctx})
+
+    def _check_fits(self, prompt: str, output_model=None) -> None:
+        """Ollama cuts a prompt that is too long from the start, without an error, and the system prompt is lost.
+        Refuse instead, with the fix."""
+        schema = json.dumps(output_model.model_json_schema()) if output_model is not None else ""
+        system = f"{self.spec.system_prompt}\n\n{COMMON_RULES}"
+        needed = estimate_tokens(system, prompt, schema) + OUTPUT_RESERVE
+        if needed > self.num_ctx:
+            suggestion = max(self.num_ctx * 2, 1 << (needed - 1).bit_length())
+            raise AnalystError(
+                f"This step needs about {needed:,} tokens of context, more than the {self.num_ctx:,} set. "
+                f"Run again with --num-ctx {suggestion} (uses more memory)."
+            )
 
     def _call(self, label: str, fn: Callable[[], T]) -> T:
         """Run one model call with retries. Reports progress through `status`.
@@ -204,11 +252,11 @@ class StrandsArtifactAgent:
                 delay *= 2
         raise AssertionError("unreachable")
 
-    def _agent(self, tools: list | None = None):
+    def _agent(self, tools: list | None = None, hooks: list | None = None):
         from strands import Agent
 
         system = f"{self.spec.system_prompt}\n\n{COMMON_RULES}"
-        return Agent(model=self._model, system_prompt=system, tools=tools or None, callback_handler=None)
+        return Agent(model=self._model, system_prompt=system, tools=tools or None, hooks=hooks, callback_handler=None)
 
     def _research(self, questions, background) -> str:
         """Tool-using step, run before drafting when the spec has tools. Returns findings as plain text.
@@ -221,7 +269,15 @@ class StrandsArtifactAgent:
             f"{background_block(background)}"
             f"Known answers:\n{format_questions(questions)}"
         )
-        return self._call("Researching the web", lambda: str(self._agent(tools=list(self.spec.tools))(prompt)))
+        self._check_fits(prompt)
+
+        def run() -> str:
+            budget = ToolBudget(MAX_TOOL_CALLS)
+            result = self._agent(tools=list(self.spec.tools), hooks=[budget])(prompt)
+            # Stopped at the limit: the last message is a tool request, not findings. Draft without research.
+            return "" if budget.exhausted else str(result)
+
+        return self._call("Researching the web", run)
 
     def _label(self, output_model) -> str:
         if output_model is self.spec.draft_model:
@@ -231,6 +287,7 @@ class StrandsArtifactAgent:
     def _structured(self, output_model, prompt: str):
         # Agent.structured_output is deprecated in Strands, but the replacement
         # (structured_output_model on the call) failed to produce output with llama3.1 in testing.
+        self._check_fits(prompt, output_model)
         return self._call(self._label(output_model), lambda: self._agent().structured_output(output_model, prompt))
 
     def extract_context(self, description, questions, background):
@@ -267,7 +324,7 @@ class StrandsArtifactAgent:
         return self._structured(ResponseInterpretation, prompt)
 
     def refine(self, questions, background):
-        research = self._research(questions, background) if self.spec.tools else ""
+        research = self._research(questions, background) if self.spec.tools and self.spec.research_ready() else ""
         research_block = (
             f"Web research findings (each with its source URL; use only these for web facts):\n{research}\n\n"
             if research

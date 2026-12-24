@@ -30,6 +30,7 @@ cd ~/Downloads/ideation-agent
 
 Requirements: `ollama serve` running, and the model pulled (`ollama pull llama3.1`).
 Set `IDEATION_MODEL` or pass `--model` to use another model, and `OLLAMA_HOST` or `--host` for a non-default server.
+`--num-ctx` (or `IDEATION_NUM_CTX`) sets the context window asked of Ollama, in tokens; the default is 16,384.
 
 - Type your message at the `You ›` prompt. Type `/quit` to stop. Progress is kept.
 - Re-running with the same `--project` resumes at the stage and question where you stopped.
@@ -93,8 +94,13 @@ expose `SPEC`, and append it to `STAGES` in `artifacts/__init__.py`. No engine c
 1. On start, the pipeline finds the first stage whose state is not `done`. Completed stages are skipped.
 2. A stage is `done` only after the user approves and its file is written.
 3. When a stage completes during a turn, the next stage starts in the same turn and shows its first question.
-4. Each stage gets the text of earlier approved artifacts as read-only background. Market Research does not
-   treat that background as a source of market facts.
+4. Each stage gets earlier approved artifacts as read-only background, in two forms:
+   - the **full text** of the files, for the draft and for pre-filling (whose quotes are checked against it);
+   - a **digest**, for the calls that only interpret a reply (description, answers, changes, web research): each
+     earlier stage's questions and the user's confirmed answers, built from saved state in code. It holds no
+     model-written text, and unknown answers are left out.
+
+   Market Research does not treat either as a source of market facts.
 5. Nothing is chained from a draft. Approval is never assumed.
 
 ## Workflow (per artifact)
@@ -155,29 +161,50 @@ The renderer applies the rules, not the model:
 - Differentiation hypotheses are stated only when the user described a differentiation. A reply such as "Not yet known" or an unknown answer yields a `[TBD]` line instead.
 - Replies that mean no answer ("not known", "not provided", "unknown", "n/a") are treated as unanswered for market size, trends, sources and the status quo.
 
+## Prompt size and the context window
+
+Measured on a full seven-stage run with llama3.1 (`qwen2.5:3b` playing the user), exact token counts from Ollama.
+The largest prompt of each stage:
+
+| Stage | Read a reply | Draft |
+|---|---:|---:|
+| Problem Statement | 1,128 | 892 |
+| Market Research | 1,627 | 1,856 |
+| Business Goals | 2,105 | 2,709 |
+| Product Vision | 2,498 | 3,046 |
+| Feasibility Study | 3,152 | 3,790 |
+| Risk Assessment | 3,579 | 4,185 |
+| Proof of Concept | 4,732 | 6,372 |
+
+- Ollama's own default window is 2,048 or 4,096 tokens, depending on version and free memory. A longer prompt is
+  cut from the start without an error, and the system prompt goes first. Every call therefore asks for
+  `--num-ctx` tokens (default 16,384), and a prompt estimated not to fit, with 2,048 tokens left for the reply,
+  is refused with an `--num-ctx` suggestion instead of being sent.
+- The digest saves 400 to 650 tokens a call (12–21%) over the full text. Most of an approved artifact is the
+  user's answers, which the digest keeps.
+
 ## Tools
 
 Market Research is the only stage with tools. Before drafting, it runs a research step with two read-only tools
 (`ideation_agent/tools/web.py`):
 
-- `web_search` uses the Brave Search API. Set `BRAVE_API_KEY` to enable it. Without the key it reports
-  "not configured", and the stage drafts from the user's answers only.
+- `web_search` uses the Brave Search API. Set `BRAVE_API_KEY` to enable it. Without the key the research step
+  is skipped, and the stage drafts from the user's answers only. (Given a search that cannot work, llama3.1
+  retried it more than 50 times in one step.)
 - `web_fetch` reads one `http`/`https` page as text, shortened to about 6,000 characters. Binary files and other
   addresses are refused.
+
+A research step may make at most 6 tool calls. At the limit the step stops and the draft is written without
+research findings, so a model that keeps retrying a failing tool cannot hang the stage.
 
 Each finding must come with its URL. The research step is slow on the local model: one call took about 140 seconds
 in testing, and the result depends on the search key being set.
 
 ## Future improvements
 
-- **Prompt size.** Every stage currently gets the full text of all earlier approved artifacts, in every call. A
-  long file can distract the local model and may exceed its context window. Planned: give each stage only the
-  sections it needs, and pass the full text only to the draft call. Measure prompt size per call first.
 - **Pre-fill stretches.** The quote check proves the words exist, not that they answer the question. In testing,
   llama3.1 sometimes turned a business goal into a PoC objective. The quote shown under each answer is there so
   the user can spot this; a stricter check (or a stronger model) could catch more.
-- **Digests.** A short structured summary of each approved artifact could replace the full text in question and
-  check calls. This needs one extra model call per stage, and the summary must keep every fact later stages use.
 - **Research step.** Test the Market Research research step with a real search key and the real model. Check how
   often the model calls the tools, and how long each call takes.
 - **Feasibility Study.** It has its own "Risk Assessment" section that overlaps with the Risk Assessment stage.

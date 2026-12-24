@@ -81,6 +81,11 @@ def _get(url: str, headers: dict[str, str]) -> tuple[bytes, str]:
         return body, response.headers.get("Content-Type", "")
 
 
+def search_configured() -> bool:
+    """True when web_search can run: a Brave Search key is set."""
+    return bool(os.environ.get("BRAVE_API_KEY", "").strip())
+
+
 @tool
 def web_search(query: str) -> str:
     """Search the web and return up to five results as lines of: title | description | URL.
