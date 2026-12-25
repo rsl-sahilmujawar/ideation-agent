@@ -9,5 +9,9 @@ class AnalystError(IdeationError):
     """A model call failed after every retry."""
 
 
+class ProviderError(IdeationError):
+    """The chosen model service is not set up."""
+
+
 class StateError(IdeationError):
     """A saved progress file cannot be read."""

@@ -12,11 +12,12 @@ import pytest
 
 from ideation_agent.artifacts.market_research.spec import SPEC as MR
 from ideation_agent.artifacts.problem_statement.spec import SPEC as PS
-from ideation_agent.core.agent import DEFAULT_HOST, DEFAULT_MODEL, StrandsArtifactAgent
+from ideation_agent.core.agent import StrandsArtifactAgent
+from ideation_agent.core.providers import OLLAMA
 from ideation_agent.pipeline import Pipeline
 
-HOST = os.environ.get("OLLAMA_HOST", DEFAULT_HOST)
-MODEL = os.environ.get("IDEATION_MODEL", DEFAULT_MODEL)
+HOST = os.environ.get("OLLAMA_HOST", OLLAMA.default_host)
+MODEL = os.environ.get("IDEATION_MODEL", OLLAMA.default_model)
 
 pytestmark = pytest.mark.integration
 

@@ -15,7 +15,8 @@ Module contracts, data shapes and rules. Read [HLD.md](HLD.md) first.
 | `core.nodes` | Steps of the conversation and their routing | `ArtifactTurn`, `build_graph` |
 | `core.graph` | Runs named nodes until a pause or the end | `StateGraph`, `Turn` |
 | `core.analyst` | Port to the model, and its result types | `ArtifactAnalyst` |
-| `core.agent` | Strands and Ollama adapter: prompts, retries, size check | `StrandsArtifactAgent` |
+| `core.agent` | Strands adapter: prompts, retries, size check | `StrandsArtifactAgent` |
+| `core.providers` | The model services: defaults, keys, error messages | `Provider`, `PROVIDERS` |
 | `core.grounding` | Does an answer rest on the user's words? | `is_grounded` |
 | `core.rendering` | Markdown helpers; `[TBD]`, `[UNVERIFIED]` and `[PROPOSED]` rules | `checked_line`, `design_line`, `design_table` |
 | `core.state` | State shape, atomic files | `save_state`, `load_state` |
@@ -144,7 +145,8 @@ source.
 
 - A new Strands agent per call, so no history carries over.
 - `_check_fits` estimates tokens (4 characters each) and refuses a prompt that leaves under 2,048 for the reply.
-- Up to 3 tries, waiting 1s then 2s. A missing model is not retried.
+- Up to 3 tries, waiting 1s then 2s. A missing model, a refused key or an oversized request is not retried. On Groq the
+  client also waits as long as the service asks after a rate limit, up to 4 times in each try.
 - A research step may make at most 6 tool calls. At the limit its findings are dropped.
 
 ## 8. Errors
@@ -152,6 +154,7 @@ source.
 | Error | Raised when | Result |
 |---|---|---|
 | `AnalystError` | A model call failed after every try, the prompt is too long, or the draft lacks its core content | Turn undone, notice shown, session goes on |
+| `ProviderError` | The chosen service has no API key or its package is missing | Message, exit code 1 |
 | `StateError` | A saved file is damaged | Message naming the file, exit code 1; the file is not changed |
 | Any other | A bug | Traceback |
 
