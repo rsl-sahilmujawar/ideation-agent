@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -39,6 +40,11 @@ PREFILL_QUESTION = (
 )
 MIN_QUOTE_CHARS = 12  # a shorter "quote" matches too easily to prove anything
 MAX_QUOTE_SHOWN = 160
+MAX_HISTORY = 30  # turns /back can undo, per artifact
+# Notices from session commands. ui.is_notice recognises these prefixes.
+SKIPPED_PREFIX = "Skipped:"
+NOTHING_PREFIX = "Nothing to"
+UNDONE_MESSAGE = "Undone. Back to the previous step."
 
 
 # ---------------------------------------------------------------- helpers
@@ -150,6 +156,11 @@ def prefill_from_background(turn: Turn) -> str:
     turn.state["workflow"]["prefilled"] = offered
     turn.state["workflow"]["prefill_quotes"] = quotes
     return turn.pause(NODE_CONFIRM_PREFILL, _prefill_prompt(turn, offered))
+
+
+def _mark_unknown(state: dict, qid: str) -> None:
+    st.set_answer(state, qid, st.UNKNOWN_ANSWER, st.UNKNOWN)
+    state["workflow"]["current_question"] = None
 
 
 def _clear_prefill(turn: Turn) -> None:
@@ -384,9 +395,11 @@ class ArtifactWorkflow:
         self.analyst = analyst
         self.background = background
         self.state_path = project_dir / ".state" / f"{spec.name}.json"
+        self.history_path = project_dir / ".state" / f"{spec.name}.history.json"
         self.output_path = project_dir / "ideation" / spec.filename
         self.graph = build_graph()
         self.state: dict | None = None
+        self.history: list[dict] = []  # state before each recorded turn, oldest first; used by /back
 
     @property
     def done(self) -> bool:
@@ -395,10 +408,11 @@ class ArtifactWorkflow:
     def start(self) -> WorkflowResult:
         """Load saved state, or create it and show the first prompt."""
         self.state = st.load_state(self.state_path)
+        self.history = st.load_state(self.history_path) or []
         if self.state is not None:
             return self._result([self.state["workflow"]["prompt"]], paused=self.state["status"] != st.DONE)
         self.state = st.new_state(self.spec)
-        return self._run(NODE_INITIALIZE, None)
+        return self._run(NODE_INITIALIZE, None, record=False)
 
     def submit(self, text: str) -> WorkflowResult:
         if self.state is None:
@@ -407,7 +421,68 @@ class ArtifactWorkflow:
             return self._result([f"{self.spec.title} is already approved and written."], paused=False)
         return self._run(self.state["workflow"]["resume_at"], text)
 
-    def _run(self, start: str, text: str | None) -> WorkflowResult:
+    # ------------------------------------------------------------ session commands
+
+    @property
+    def current_question(self) -> str | None:
+        """The question the user is being asked right now, if any."""
+        wf = self.state["workflow"] if self.state else {}
+        return wf.get("current_question") if wf.get("resume_at") == NODE_RESPONSE else None
+
+    def skip(self) -> WorkflowResult:
+        """/skip: record the current question as unknown and move on. At the opening prompt, skip the
+        description and go straight to the questions."""
+        if self.state is None:
+            self.start()
+        resume_at = self.state["workflow"]["resume_at"]
+        qid = self.current_question
+        if qid is not None:
+            question = st.question_entry(self.state, qid)["question"]
+            return self._run(NODE_CHECK, None, before=lambda s: _mark_unknown(s, qid), note=f"{SKIPPED_PREFIX} {question}")
+        if resume_at == NODE_EXTRACT and not self.done:
+            return self._run(NODE_PREFILL, None, note=f"{SKIPPED_PREFIX} the description. I will ask each question in turn.")
+        return self._result([f"{NOTHING_PREFIX} skip here. /skip works when I have asked you a question."], paused=True)
+
+    def back(self) -> WorkflowResult | None:
+        """/back: undo the last recorded turn and show its prompt again. None if there is nothing to undo."""
+        if self.state is None:
+            self.start()
+        if not self.history:
+            return None
+        self.state = self.history.pop()
+        st.save_state(self.state_path, self.state)
+        st.save_state(self.history_path, self.history)
+        return self._result([UNDONE_MESSAGE, self.state["workflow"]["prompt"]], paused=True)
+
+    def reopen(self) -> None:
+        """/redo: put an approved artifact back at the approval step, with its answers and draft.
+        The file is replaced only after a new approval and an explicit 'overwrite'."""
+        self.state = st.load_state(self.state_path)
+        if self.state is None or self.state["status"] != st.DONE or not self.state.get("detail"):
+            raise ValueError(f"{self.spec.title} has no approved draft to reopen")
+        self.state["status"] = st.IN_PROGRESS
+        self.state["workflow"].update(
+            approved=False,
+            resume_at=NODE_APPROVAL,
+            current_question=None,
+            prompt=f"{self.state['detail']}\n\n{self.spec.approval_question}",
+        )
+        self.history = []
+        st.save_state(self.state_path, self.state)
+        st.save_state(self.history_path, self.history)
+
+    # ------------------------------------------------------------ running
+
+    def _run(
+        self,
+        start: str,
+        text: str | None,
+        record: bool = True,
+        before: Callable[[dict], None] | None = None,
+        note: str | None = None,
+    ) -> WorkflowResult:
+        """Run the graph from `start`. A recorded turn can be undone with /back.
+        `before` changes the state first (inside the same undoable turn); `note` is shown first."""
         turn = Turn(state=self.state, analyst=self.analyst, user_text=text)
         turn.context.update(
             spec=self.spec,
@@ -416,7 +491,11 @@ class ArtifactWorkflow:
         )
         # Nodes change state in place. Keep a copy so a failed model call leaves no half-applied turn.
         snapshot = copy.deepcopy(self.state)
+        if note:
+            turn.say(note)
         try:
+            if before is not None:
+                before(turn.state)
             outcome = self.graph.run(turn, start)
         except AnalystError as exc:
             self.state = snapshot
@@ -430,6 +509,9 @@ class ArtifactWorkflow:
             # A cancelled overwrite leaves the artifact open at the approval point.
             self.state["workflow"]["resume_at"] = NODE_GENERATE if self.state["workflow"]["approved"] else NODE_APPROVAL
         st.save_state(self.state_path, self.state)
+        if record:
+            self.history = (self.history + [snapshot])[-MAX_HISTORY:]
+            st.save_state(self.history_path, self.history)
         return self._result(turn.messages, paused=outcome == PAUSE)
 
     def _result(self, messages: list[str], paused: bool) -> WorkflowResult:

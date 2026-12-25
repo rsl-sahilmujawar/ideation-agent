@@ -31,10 +31,24 @@ cd ~/Downloads/ideation-agent
 Requirements: `ollama serve` running, and the model pulled (`ollama pull llama3.1`).
 Set `IDEATION_MODEL` or pass `--model` to use another model, and `OLLAMA_HOST` or `--host` for a non-default server.
 
-- Type your message at the `you>` prompt. Type `/quit` to stop. Progress is kept.
+- Type your message at the `You ›` prompt. Type `/quit` to stop. Progress is kept.
 - Re-running with the same `--project` resumes at the stage and question where you stopped.
 - Output follows the target sequence. Intermediate artifact files are generated as their specs are merged.
 - Progress: `<project>/.state/<artifact>.json`, saved after every turn.
+
+## Commands
+
+Type these at the `You ›` prompt. None of them calls the model, except that skipping the last question leads on
+to drafting.
+
+| Command | What it does |
+|---|---|
+| `/status` | Lists the stages (✓ approved, ▸ current) and this stage's questions with their answers. |
+| `/skip` | Records the current question as unknown and asks the next. At the opening prompt, skips the description and asks each question in turn. |
+| `/back` | Undoes your last reply (or skip) and shows that step again. Repeatable, up to 30 steps per stage. Kept across restarts in `.state/<artifact>.history.json`. |
+| `/redo <stage>` | Reopens an approved stage at its approval step, with its answers and draft. Takes a name, title or number: `/redo problem-statement`, `/redo 1`. The file is replaced only after you approve and reply `overwrite`. Then the pipeline returns to the stage you were on. Approved later stages are not changed; you are told which ones used the old version. |
+| `/help` | Lists the commands. |
+| `/quit` | Stops. Progress is kept. |
 
 ## Layout
 

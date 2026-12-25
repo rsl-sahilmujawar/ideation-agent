@@ -4,7 +4,7 @@
 
 Runs the whole pipeline in the order defined by artifacts.STAGES.
 Artifacts go to <project>/ideation/. Progress is saved after every turn in <project>/.state/.
-Re-running with the same --project resumes. Type /quit to stop; progress is kept.
+Re-running with the same --project resumes. Type /help for commands, /quit to stop; progress is kept.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+HINT = "Type /help for commands: /status, /skip, /back, /redo, /quit."
 SAVED = "Progress saved. Run again with the same --project to resume."
 TITLES = {spec.name: spec.title for spec in STAGES}
 
@@ -68,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
         analyst_factory=lambda stage: stage.make_analyst(model_id=args.model, host=args.host, status=term.status),
     )
     result = pipeline.start()
+    if result.status != "done":
+        term.notice(HINT)
     shown = _show(term, result, None)
 
     while result.status != "done":
