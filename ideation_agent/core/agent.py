@@ -25,6 +25,7 @@ from .analyst import (
     ResponseInterpretation,
 )
 from .errors import AnalystError
+from .providers import OLLAMA, Provider
 from .spec import ArtifactSpec, State
 
 if TYPE_CHECKING:  # Strands is slow to import, so it is loaded only when an agent is built
@@ -33,12 +34,6 @@ if TYPE_CHECKING:  # Strands is slow to import, so it is loaded only when an age
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MODEL = "llama3.1:latest"
-DEFAULT_HOST = "http://localhost:11434"
-# Context window, in tokens, asked of Ollama for every call. Ollama's own default is small (2,048 or 4,096,
-# depending on version and free memory) and it cuts longer prompts from the start without an error, which drops
-# the system prompt. llama3.1 supports 131,072; 16,384 fits every prompt this pipeline makes, with room for output.
-DEFAULT_NUM_CTX = 16384
 CHARS_PER_TOKEN = 4.0  # measured about 4.8 for llama3.1 on these prompts; lower, so the estimate errs high
 OUTPUT_RESERVE = 2048  # tokens kept free for the reply
 MAX_TOOL_CALLS = 6  # per research step; llama3.1 otherwise retries a failing tool without end
@@ -46,28 +41,6 @@ DEFAULT_RETRIES = 2  # extra attempts after the first, for each model call
 RETRY_DELAY = 1.0  # seconds before the first retry; doubles on each further retry
 
 StatusFn = Callable[[str], None]
-
-
-def _is_missing_model(exc: BaseException) -> bool:
-    text = str(exc).lower()
-    return getattr(exc, "status_code", None) == 404 or ("model" in text and "not found" in text)
-
-
-def _is_connection_error(exc: BaseException) -> bool:
-    names = {cls.__name__ for cls in type(exc).__mro__}
-    return (
-        bool(names & {"ConnectError", "ConnectionError", "ConnectTimeout"}) or "connection refused" in str(exc).lower()
-    )
-
-
-def describe_failure(exc: BaseException, model_id: str, host: str) -> str:
-    """A short, actionable explanation of why a model call failed."""
-    if _is_missing_model(exc):
-        return f"The model '{model_id}' is not available on {host}. Run `ollama pull {model_id}`, or pass --model."
-    if _is_connection_error(exc):
-        return f"Could not reach Ollama at {host}. Check that `ollama serve` is running."
-    detail = " ".join(str(exc).split())[:200] or type(exc).__name__
-    return f"The model did not return a usable reply ({detail})."
 
 
 # Rules every artifact shares. Artifact-specific rules live in the spec's system prompt.
@@ -141,28 +114,29 @@ def estimate_tokens(*texts: str) -> int:
 
 
 class StrandsArtifactAgent:
-    """Strands Agent on Ollama, configured for one artifact. A fresh Agent per call, so no history leaks."""
+    """Strands Agent on one provider's model, configured for one artifact.
+    A fresh Agent per call, so no history leaks."""
 
     def __init__(
         self,
         spec: ArtifactSpec,
-        model_id: str = DEFAULT_MODEL,
-        host: str = DEFAULT_HOST,
+        model_id: str | None = None,
+        host: str | None = None,
         status: StatusFn | None = None,
         retries: int = DEFAULT_RETRIES,
         retry_delay: float = RETRY_DELAY,
-        num_ctx: int = DEFAULT_NUM_CTX,
+        num_ctx: int | None = None,
+        provider: Provider = OLLAMA,
     ) -> None:
-        from strands.models.ollama import OllamaModel
-
         self.spec = spec
-        self.model_id = model_id
-        self.host = host
+        self.provider = provider
+        self.model_id = model_id or provider.default_model
+        self.host = host or provider.default_host
         self.status: StatusFn = status or (lambda _label: None)
         self.retries = retries
         self.retry_delay = retry_delay
-        self.num_ctx = num_ctx
-        self._model = OllamaModel(host=host, model_id=model_id, temperature=0.2, options={"num_ctx": num_ctx})
+        self.num_ctx = num_ctx or provider.default_num_ctx
+        self._model = provider.build(self.model_id, self.host, self.num_ctx)
 
     @property
     def _system_prompt(self) -> str:
@@ -193,8 +167,8 @@ class StrandsArtifactAgent:
             except Exception as exc:  # the model, the HTTP client or output validation
                 # The error type only: its text may quote what the user wrote.
                 logger.warning("%s: attempt %d failed (%s)", label, attempt + 1, type(exc).__name__)
-                if attempt == self.retries or _is_missing_model(exc):
-                    raise AnalystError(describe_failure(exc, self.model_id, self.host)) from exc
+                if attempt == self.retries or self.provider.is_permanent(exc):
+                    raise AnalystError(self.provider.describe_failure(exc, self.model_id, self.host)) from exc
                 time.sleep(delay)
                 delay *= 2
             else:

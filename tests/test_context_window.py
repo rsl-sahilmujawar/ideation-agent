@@ -4,18 +4,19 @@ import pytest
 
 from ideation_agent.__main__ import _parse_args
 from ideation_agent.artifacts.problem_statement.spec import SPEC
-from ideation_agent.core.agent import DEFAULT_NUM_CTX, StrandsArtifactAgent
+from ideation_agent.core.agent import StrandsArtifactAgent
 from ideation_agent.core.analyst import Decision
 from ideation_agent.core.errors import AnalystError
+from ideation_agent.core.providers import OLLAMA
 
 
 def test_every_call_asks_ollama_for_the_configured_window():
-    assert StrandsArtifactAgent(SPEC)._model.config["options"] == {"num_ctx": DEFAULT_NUM_CTX}
+    assert StrandsArtifactAgent(SPEC)._model.config["options"] == {"num_ctx": OLLAMA.default_num_ctx}
     assert StrandsArtifactAgent(SPEC, num_ctx=32768)._model.config["options"] == {"num_ctx": 32768}
 
 
 def test_cli_flag_and_environment_set_the_window(monkeypatch):
-    assert _parse_args(["--project", "p"]).num_ctx == DEFAULT_NUM_CTX
+    assert _parse_args(["--project", "p"]).num_ctx == OLLAMA.default_num_ctx
     assert _parse_args(["--project", "p", "--num-ctx", "8192"]).num_ctx == 8192
     monkeypatch.setenv("IDEATION_NUM_CTX", "65536")
     assert _parse_args(["--project", "p"]).num_ctx == 65536

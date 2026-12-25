@@ -41,9 +41,28 @@ Then:
 ./.venv/bin/python -m ideation_agent --project ./output/my-project
 ```
 
-Requirements: `ollama serve` running, and the model pulled (`ollama pull llama3.1`).
+The model runs on Ollama by default: have `ollama serve` running and the model pulled (`ollama pull llama3.1`).
 Set `IDEATION_MODEL` or pass `--model` to use another model, and `OLLAMA_HOST` or `--host` for a non-default server.
-`--num-ctx` (or `IDEATION_NUM_CTX`) sets the context window asked of Ollama, in tokens; the default is 16,384.
+`--num-ctx` (or `IDEATION_NUM_CTX`) sets the context window in tokens; the default on Ollama is 16,384.
+
+### Use Groq instead of Ollama
+
+```bash
+export GROQ_API_KEY=...        # from https://console.groq.com/keys
+./.venv/bin/python -m ideation_agent --project ./output/my-project --provider groq
+```
+
+- **Your answers and earlier documents are sent to Groq.** On Ollama they stay on your machine.
+- The default model is `openai/gpt-oss-120b`. Another one must support
+  [structured outputs](https://console.groq.com/docs/structured-outputs). `IDEATION_MODEL` applies to every provider,
+  so unset it if it names an Ollama model.
+- `IDEATION_PROVIDER=groq` makes Groq the default. A project can change provider between runs.
+- Check your account's [limits](https://console.groq.com/settings/limits). Late stages send prompts of 6,000 tokens or
+  more, and a full run takes over 100 calls, so a plan limited to 8,000 tokens a minute or 100 requests a day is not
+  enough for one. Short waits are handled; a request over the limit is reported.
+
+Services are defined in `core/providers.py`. One with an OpenAI-compatible API needs only a new entry there.
+
 
 - `--log-file run.log` records each model call's duration and any failure, without your text.
 - Type your message at the `You ›` prompt. Type `/quit` to stop. Progress is kept.
@@ -145,7 +164,7 @@ Rules the engine enforces, whatever the model returns:
   pulled is reported at once, without retries.
 - A draft without its core content, such as a risk assessment with no risks, counts as a failed turn.
 - If every try fails, the turn is undone: the saved state is not changed, the agent shows a `Model error:`
-  notice with the cause (Ollama not reachable, model not pulled, no usable reply, or an incomplete draft), and you can send the same
+  notice with the cause (service not reachable, model missing, key refused, rate limit reached, no usable reply, or an incomplete draft), and you can send the same
   message again.
 - While the model works, the terminal shows a spinner with the step and the elapsed time, for example
   `⠹ Drafting the Problem Statement… 12s`. It is drawn only on a terminal, not in a pipe or a log.

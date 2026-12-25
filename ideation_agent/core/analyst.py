@@ -1,6 +1,6 @@
 """The port between the workflow and the language model: what may be asked, and the shape of each result.
 
-The workflow depends on this module only. `core.agent` implements it with Strands and Ollama; tests supply a fake.
+The workflow depends on this module only. `core.agent` implements it with Strands; tests supply a fake.
 """
 
 from __future__ import annotations

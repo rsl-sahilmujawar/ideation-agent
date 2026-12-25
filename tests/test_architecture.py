@@ -14,10 +14,11 @@ FORBIDDEN = {
     "core": ("artifacts", "tools", "pipeline", "background", "status", "ui", "__main__"),
     "artifacts": ("pipeline", "background", "status", "ui", "__main__", "core.agent", "core.workflow", "core.nodes"),
     "tools": ("core", "artifacts", "pipeline", "ui"),
-    "pipeline": ("ui", "__main__", "core.agent"),
+    "pipeline": ("ui", "__main__", "core.agent", "core.providers"),
     "core.spec": ("core",),
-    "core.nodes": ("core.agent", "core.workflow"),
-    "core.workflow": ("core.agent",),
+    "core.providers": ("core.agent", "core.workflow", "core.nodes"),
+    "core.nodes": ("core.agent", "core.providers", "core.workflow"),
+    "core.workflow": ("core.agent", "core.providers"),
 }
 
 

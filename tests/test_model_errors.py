@@ -8,10 +8,11 @@ import time
 import pytest
 
 from ideation_agent.artifacts.problem_statement.spec import QUESTION_IDS, SPEC
-from ideation_agent.core.agent import StrandsArtifactAgent, describe_failure
+from ideation_agent.core.agent import StrandsArtifactAgent
 from ideation_agent.core.analyst import Decision, ExtractionResult
 from ideation_agent.core.errors import AnalystError
 from ideation_agent.core.messages import ErrorNotice
+from ideation_agent.core.providers import OLLAMA
 from ideation_agent.core.workflow import ArtifactWorkflow
 from ideation_agent.ui import Terminal
 from tests.fakes import FakeAnalyst, answered, extraction
@@ -82,9 +83,9 @@ def test_connection_failures_point_at_ollama_serve():
     class ConnectError(Exception):
         pass
 
-    message = describe_failure(ConnectError("boom"), "llama3.1", "http://localhost:11434")
+    message = OLLAMA.describe_failure(ConnectError("boom"), "llama3.1", "http://localhost:11434")
     assert "ollama serve" in message and "http://localhost:11434" in message
-    assert "ollama serve" in describe_failure(ConnectionRefusedError("refused"), "m", "h")
+    assert "ollama serve" in OLLAMA.describe_failure(ConnectionRefusedError("refused"), "m", "h")
 
 
 # ---------------------------------------------------------------- workflow recovery
