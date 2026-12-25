@@ -15,20 +15,28 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ...core import state as st
-from ...core.spec import ArtifactSpec, QuestionSpec
+from ...core.rendering import approved_document, bullets, cell, flat
+from ...core.spec import ArtifactSpec, QuestionSpec, State
 
 LEVEL = Literal["High", "Medium", "Low", "Unknown"]
-CATEGORY = Literal["Business", "Market", "Technical", "Operational", "Financial", "Legal and Regulatory", "Schedule", "Other"]
+CATEGORY = Literal[
+    "Business", "Market", "Technical", "Operational", "Financial", "Legal and Regulatory", "Schedule", "Other"
+]
 
 QUESTION_BANK: tuple[QuestionSpec, ...] = (
     QuestionSpec("risk-threats", "What could stop, delay or weaken this initiative? List each risk you are aware of."),
-    QuestionSpec("risk-likelihood", "How likely is each risk to happen: high, medium or low? Say unknown if you do not know."),
-    QuestionSpec("risk-impact", "If each risk happened, how serious would the effect be on the business, users or the schedule?"),
+    QuestionSpec(
+        "risk-likelihood", "How likely is each risk to happen: high, medium or low? Say unknown if you do not know."
+    ),
+    QuestionSpec(
+        "risk-impact", "If each risk happened, how serious would the effect be on the business, users or the schedule?"
+    ),
     QuestionSpec("risk-mitigation", "What is already being done, or could be done, to reduce each risk?"),
     QuestionSpec("risk-owner", "Who should monitor and act on each risk?"),
     QuestionSpec("risk-triggers", "What early warning signs would show that a risk is starting to happen?"),
-    QuestionSpec("risk-assumptions", "Which assumptions, if they turned out to be wrong, would create the biggest risks?"),
+    QuestionSpec(
+        "risk-assumptions", "Which assumptions, if they turned out to be wrong, would create the biggest risks?"
+    ),
 )
 
 SYSTEM_PROMPT = """\
@@ -91,20 +99,7 @@ def rating(likelihood: str | None, impact: str | None) -> str:
     return "Low"
 
 
-def _flat(text: object) -> str:
-    return " ".join(str(text or "").split())
-
-
-def _cell(text: object) -> str:
-    return _flat(text).replace("|", "\\|") or "TBD"
-
-
-def _bullets(values: list[str], empty: str) -> list[str]:
-    lines = [f"- {_flat(v)}" for v in values if _flat(v)]
-    return lines or [f"- {empty}"]
-
-
-def render_body(state: dict) -> str:
+def render_body(state: State) -> str:
     draft = state.get("draft")
     if not draft or not draft.get("risks"):
         raise ValueError("cannot render risk-assessment.md: no risks identified")
@@ -113,7 +108,7 @@ def render_body(state: dict) -> str:
     body = [
         "## Summary",
         "",
-        _flat(draft.get("summary")) or "TBD. The user did not describe the overall risk picture.",
+        flat(draft.get("summary")) or "TBD. The user did not describe the overall risk picture.",
         "",
         "## Risk Register",
         "",
@@ -122,33 +117,33 @@ def render_body(state: dict) -> str:
     ]
     for n, risk in enumerate(risks, start=1):
         body.append(
-            f"| R{n:02d} | {_cell(risk.get('category'))} | {_cell(risk.get('description'))} | "
-            f"{_cell(risk.get('likelihood'))} | {_cell(risk.get('impact'))} | "
+            f"| R{n:02d} | {cell(risk.get('category'))} | {cell(risk.get('description'))} | "
+            f"{cell(risk.get('likelihood'))} | {cell(risk.get('impact'))} | "
             f"{rating(risk.get('likelihood'), risk.get('impact'))} |"
         )
 
     body += ["", "## Risk Details", ""]
     for n, risk in enumerate(risks, start=1):
         body += [
-            f"### R{n:02d}: {_flat(risk.get('description')) or 'TBD'}",
+            f"### R{n:02d}: {flat(risk.get('description')) or 'TBD'}",
             "",
-            f"- **Mitigation:** {_flat(risk.get('mitigation')) or 'TBD'}",
-            f"- **Owner:** {_flat(risk.get('owner')) or 'TBD'}",
-            f"- **Early warning signs:** {_flat(risk.get('trigger')) or 'TBD'}",
+            f"- **Mitigation:** {flat(risk.get('mitigation')) or 'TBD'}",
+            f"- **Owner:** {flat(risk.get('owner')) or 'TBD'}",
+            f"- **Early warning signs:** {flat(risk.get('trigger')) or 'TBD'}",
             "",
         ]
 
-    body += ["## Assumptions the Risks Depend On", "", *_bullets(draft.get("assumptions") or [], "None identified"), ""]
-    body += ["## Open Items", "", *_bullets(draft.get("open_items") or [], "None identified"), ""]
+    body += ["## Assumptions the Risks Depend On", "", *bullets(draft.get("assumptions") or [], "None identified"), ""]
+    body += ["## Open Items", "", *bullets(draft.get("open_items") or [], "None identified"), ""]
     return "\n".join(body) + "\n"
 
 
-def render_preview(state: dict) -> str:
+def render_preview(state: State) -> str:
     return render_body(state).strip()
 
 
-def render_artifact(state: dict) -> str:
-    return "\n".join(["# Risk Assessment", "", "Status: Approved", "", render_body(state)])
+def render_artifact(state: State) -> str:
+    return approved_document("Risk Assessment", render_body(state))
 
 
 SPEC = ArtifactSpec(

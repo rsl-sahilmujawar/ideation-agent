@@ -11,35 +11,38 @@ the no-fabrication guard. Whatever the model wrote, these rules hold:
 
 from __future__ import annotations
 
-import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ...core import state as st
-from ...core.spec import ArtifactSpec, QuestionSpec
+from ...core.rendering import TBD, UNVERIFIED, approved_document, checked_line, flat, user_answer, user_input
+from ...core.spec import ArtifactSpec, QuestionSpec, State
 from ...tools import search_configured, web_fetch, web_search
 
-UNVERIFIED = "[UNVERIFIED]"
-TBD = "[TBD]"
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)*%?")
-# Replies that mean "no answer", whether or not the user chose the unknown path.
-_NO_ANSWER = re.compile(
-    r"^\s*(not yet known|not known|unknown|not sure|no idea|don'?t know|i don'?t know|n/?a|none|"
-    r"not provided|not applicable|tbd)\.?\s*$",
-    re.IGNORECASE,
-)
-
 QUESTION_BANK: tuple[QuestionSpec, ...] = (
-    QuestionSpec("market-definition", "Which market or product category are you looking at, and how is it divided into segments or customer groups?"),
+    QuestionSpec(
+        "market-definition",
+        "Which market or product category are you looking at, and how is it divided into segments or customer groups?",
+    ),
     QuestionSpec("target-users", "Who are the target users or customers within those segments?"),
     QuestionSpec("user-jobs", "What jobs are those users trying to get done, and what outcomes do they want?"),
-    QuestionSpec("current-alternatives", "How do those users get the job done today, and what do they use or do instead?"),
-    QuestionSpec("competitors", "Which companies or products compete directly with your idea, and which are indirect substitutes?"),
+    QuestionSpec(
+        "current-alternatives", "How do those users get the job done today, and what do they use or do instead?"
+    ),
+    QuestionSpec(
+        "competitors",
+        "Which companies or products compete directly with your idea, and which are indirect substitutes?",
+    ),
     QuestionSpec("differentiation", "What do you believe would set your offering apart from these alternatives?"),
-    QuestionSpec("market-size", "What is known about the size of this market? Include figures only if you have a source for them."),
+    QuestionSpec(
+        "market-size",
+        "What is known about the size of this market? Include figures only if you have a source for them.",
+    ),
     QuestionSpec("trends", "What trends are affecting this market? Include evidence only if you have a source for it."),
-    QuestionSpec("sources", "What sources do you have for this research, such as reports, studies, data or interviews? List them."),
+    QuestionSpec(
+        "sources",
+        "What sources do you have for this research, such as reports, studies, data or interviews? List them.",
+    ),
 )
 
 SYSTEM_PROMPT = """\
@@ -98,7 +101,9 @@ class MarketDraft(BaseModel):
         default_factory=list,
         description="Competitors and alternatives named in the answers. Do not add any the user did not name.",
     )
-    differentiation: list[str] = Field(default_factory=list, description="Hypotheses about what could set the offering apart.")
+    differentiation: list[str] = Field(
+        default_factory=list, description="Hypotheses about what could set the offering apart."
+    )
     web_findings: list[WebFinding] = Field(
         default_factory=list,
         description="Facts found by the web research step, each with its URL. Empty when there is no research.",
@@ -107,64 +112,37 @@ class MarketDraft(BaseModel):
 
 # ---------------------------------------------------------------- rendering
 
-def _flat(text: str | None) -> str:
-    return " ".join((text or "").split())
+
+def _model_line(text: str, said: str, sourced: bool = True) -> str:
+    return checked_line(text, said) if sourced else f"{flat(text)} {UNVERIFIED}"
 
 
-def _answer(state: dict, qid: str) -> str | None:
-    """The user's answer, or None when there is no real answer (unknown, or a 'not known' reply)."""
-    entry = st.question_entry(state, qid)
-    if entry["status"] != st.ANSWERED or not entry["answer"]:
-        return None
-    text = _flat(entry["answer"])
-    return None if _NO_ANSWER.match(text) else text
+def _name_in_input(name: str, said: str) -> bool:
+    return bool(flat(name)) and flat(name).lower() in said.lower()
 
 
-def _user_input(state: dict) -> str:
-    """Everything the user actually typed: the first description and every answer. Never the background."""
-    parts = [state["workflow"].get("initial_description") or ""]
-    parts += [q["answer"] or "" for q in state["questions"] if q["status"] == st.ANSWERED]
-    return " ".join(parts)
+def _definition(draft: State, said: str) -> str:
+    text = flat(draft.get("definition"))
+    return _model_line(text, said) if text else f"{TBD} No market definition was drafted."
 
 
-def _has_unsupported_number(text: str, user_input: str) -> bool:
-    supplied = set(_NUMBER.findall(user_input))
-    return any(tok not in supplied for tok in _NUMBER.findall(text))
-
-
-def _model_line(text: str, user_input: str, sourced: bool = True) -> str:
-    text = _flat(text)
-    if not sourced or _has_unsupported_number(text, user_input):
-        return f"{text} {UNVERIFIED}"
-    return text
-
-
-def _name_in_input(name: str, user_input: str) -> bool:
-    return bool(_flat(name)) and _flat(name).lower() in user_input.lower()
-
-
-def _definition(draft: dict, user_input: str) -> str:
-    text = _flat(draft.get("definition"))
-    return _model_line(text, user_input) if text else f"{TBD} No market definition was drafted."
-
-
-def _users(draft: dict, user_input: str) -> list[str]:
-    lines = [_model_line(u, user_input) for u in draft.get("users_and_jobs") or [] if _flat(u)]
+def _users(draft: State, said: str) -> list[str]:
+    lines = [_model_line(u, said) for u in draft.get("users_and_jobs") or [] if flat(u)]
     return [f"- {line}" for line in lines] or [f"- {TBD} No target users were described."]
 
 
-def _competitors(state: dict, draft: dict, user_input: str) -> list[str]:
+def _competitors(state: State, draft: State, said: str) -> list[str]:
     lines = []
     for comp in draft.get("competitors") or []:
-        if comp.get("category") == "do_nothing" or not _flat(comp.get("name")):
+        if comp.get("category") == "do_nothing" or not flat(comp.get("name")):
             continue  # the status quo is rendered below, from the user's answer
         label = "direct" if comp.get("category") == "direct" else "indirect"
-        sourced = _name_in_input(comp["name"], user_input)
-        note = _flat(comp.get("note"))
-        body = f"**{_flat(comp['name'])}** ({label})" + (f": {note}" if note else "")
-        lines.append(f"- {_model_line(body, user_input, sourced)}")
+        sourced = _name_in_input(comp["name"], said)
+        note = flat(comp.get("note"))
+        body = f"**{flat(comp['name'])}** ({label})" + (f": {note}" if note else "")
+        lines.append(f"- {_model_line(body, said, sourced)}")
 
-    alternatives = _answer(state, "current-alternatives")
+    alternatives = user_answer(state, "current-alternatives")
     if alternatives:
         lines.append(f"- **Do nothing (status quo)**: {alternatives}")
     else:
@@ -174,11 +152,11 @@ def _competitors(state: dict, draft: dict, user_input: str) -> list[str]:
     return lines
 
 
-def _hypotheses(state: dict, draft: dict, user_input: str) -> list[str]:
+def _hypotheses(state: State, draft: State, said: str) -> list[str]:
     """Hypotheses are drafted only from the user's own differentiation answer. Without one, nothing is stated."""
-    if _answer(state, "differentiation") is None:
+    if user_answer(state, "differentiation") is None:
         return [f"- {TBD} The user did not describe how the offering would differ. No hypotheses are stated."]
-    lines = [f"- Hypothesis: {_model_line(h, user_input)}" for h in draft.get("differentiation") or [] if _flat(h)]
+    lines = [f"- Hypothesis: {_model_line(h, said)}" for h in draft.get("differentiation") or [] if flat(h)]
     return lines or [f"- {TBD} No differentiation hypotheses were drafted."]
 
 
@@ -186,45 +164,45 @@ def _is_http_url(url: str) -> bool:
     return url.strip().lower().startswith(("http://", "https://")) and len(url.split()) == 1
 
 
-def _web_findings(draft: dict) -> list[str]:
+def _web_findings(draft: State) -> list[str]:
     """Web findings are kept only with a real http(s) URL. Anything without one is dropped, not shown."""
     lines = []
     for finding in draft.get("web_findings") or []:
-        statement, url = _flat(finding.get("statement")), (finding.get("url") or "").strip()
+        statement, url = flat(finding.get("statement")), (finding.get("url") or "").strip()
         if statement and _is_http_url(url):
             lines.append(f"- {statement} ({finding.get('kind') or 'other'}) Source: {url}")
     return lines
 
 
-def _provided(state: dict, qid: str) -> str:
-    answer = _answer(state, qid)
+def _provided(state: State, qid: str) -> str:
+    answer = user_answer(state, qid)
     return f"{answer} (as provided by the user)" if answer else f"{TBD} Not provided by the user."
 
 
-def render_body(state: dict) -> str:
+def render_body(state: State) -> str:
     """The sections without the title. Used for the approval preview and inside the artifact."""
     draft = state.get("draft")
     if not draft:
         raise ValueError("cannot render market-research.md: no draft yet")
-    user_input = _user_input(state)
+    said = user_input(state)
     body = [
         "## Market Definition and Segments",
         "",
-        _definition(draft, user_input),
+        _definition(draft, said),
         "",
         "## Target Users and Jobs-to-be-Done",
         "",
-        *_users(draft, user_input),
+        *_users(draft, said),
         "",
         "## Competitors and Alternatives",
         "",
         "Competitors are marked [UNVERIFIED] unless the user's own input names them.",
         "",
-        *_competitors(state, draft, user_input),
+        *_competitors(state, draft, said),
         "",
         "## Differentiation Hypotheses",
         "",
-        *_hypotheses(state, draft, user_input),
+        *_hypotheses(state, draft, said),
         "",
         "## Market Size and Trends",
         "",
@@ -238,19 +216,21 @@ def render_body(state: dict) -> str:
         "## Sources",
         "",
     ]
-    sources = _answer(state, "sources")
+    sources = user_answer(state, "sources")
     body.append(f"- Provided by the user: {sources}" if sources else f"- {TBD} No sources were provided by the user.")
-    for url in dict.fromkeys(f["url"].strip() for f in draft.get("web_findings") or [] if _is_http_url(f.get("url") or "")):
+    for url in dict.fromkeys(
+        f["url"].strip() for f in draft.get("web_findings") or [] if _is_http_url(f.get("url") or "")
+    ):
         body.append(f"- Web: {url}")
     return "\n".join(body) + "\n"
 
 
-def render_preview(state: dict) -> str:
+def render_preview(state: State) -> str:
     return render_body(state).strip()
 
 
-def render_artifact(state: dict) -> str:
-    return "\n".join(["# Market Research", "", "Status: Approved", "", render_body(state)])
+def render_artifact(state: State) -> str:
+    return approved_document("Market Research", render_body(state))
 
 
 SPEC = ArtifactSpec(

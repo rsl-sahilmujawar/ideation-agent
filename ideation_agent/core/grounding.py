@@ -18,8 +18,21 @@ MIN_GROUNDED_SHARE = 0.8
 
 # Replies that mean "no answer". An extracted answer like this is not an answer: the question stays pending.
 NON_ANSWERS = {
-    "unknown", "not known", "not yet known", "n a", "na", "none", "not provided", "not specified", "not stated",
-    "not mentioned", "not applicable", "no answer", "tbd", "not given", "not available",
+    "unknown",
+    "not known",
+    "not yet known",
+    "n a",
+    "na",
+    "none",
+    "not provided",
+    "not specified",
+    "not stated",
+    "not mentioned",
+    "not applicable",
+    "no answer",
+    "tbd",
+    "not given",
+    "not available",
 }
 
 STOPWORDS = set(
@@ -27,7 +40,7 @@ STOPWORDS = set(
     its it's may might must of on or our over should so such than that the their them then there these they this
     those through to too under up us very was we were what when where which while who whom why will with would you
     your about also any each other more most some only own same both just yet all because before after during
-    out off again further once here many much per via""".split()
+    out off again further once here many much per via""".split()  # noqa: SIM905  (a list of 130 literals reads worse)
 )
 
 

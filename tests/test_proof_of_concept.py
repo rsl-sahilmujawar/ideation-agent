@@ -1,8 +1,8 @@
 import pytest
 
 from ideation_agent.artifacts.proof_of_concept.spec import (
-    SPEC,
     QUESTION_BANK,
+    SPEC,
     PoCAssumption,
     PoCExperiment,
     ProofOfConceptDraft,

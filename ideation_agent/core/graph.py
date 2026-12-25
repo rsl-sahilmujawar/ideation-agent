@@ -17,7 +17,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+
+from .spec import State
 
 PAUSE = "__pause__"
 END = "__end__"
@@ -26,13 +27,11 @@ MAX_STEPS = 50  # guard against a routing loop; a healthy run takes a handful of
 
 @dataclass
 class Turn:
-    """Everything a node may read or write during one user turn."""
+    """What the runner needs from one user turn. A workflow extends it with what its nodes need."""
 
-    state: dict[str, Any]
-    analyst: Any
+    state: State
     user_text: str | None = None
     messages: list[str] = field(default_factory=list)
-    context: dict[str, Any] = field(default_factory=dict)
 
     def consume(self) -> str | None:
         text, self.user_text = self.user_text, None
@@ -50,14 +49,11 @@ class Turn:
         return PAUSE
 
 
-NodeFn = Callable[[Turn], str]
-
-
-class StateGraph:
+class StateGraph[TurnT: Turn]:
     def __init__(self) -> None:
-        self._nodes: dict[str, NodeFn] = {}
+        self._nodes: dict[str, Callable[[TurnT], str]] = {}
 
-    def add_node(self, name: str, fn: NodeFn) -> None:
+    def add_node(self, name: str, fn: Callable[[TurnT], str]) -> None:
         if name in self._nodes:
             raise ValueError(f"duplicate node: {name}")
         self._nodes[name] = fn
@@ -66,7 +62,7 @@ class StateGraph:
     def nodes(self) -> tuple[str, ...]:
         return tuple(self._nodes)
 
-    def run(self, turn: Turn, start: str) -> str:
+    def run(self, turn: TurnT, start: str) -> str:
         """Run nodes from `start` until PAUSE or END. Returns the sentinel reached."""
         if start not in self._nodes:
             raise KeyError(f"unknown node: {start}")

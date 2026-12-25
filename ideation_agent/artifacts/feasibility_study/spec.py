@@ -6,8 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ...core import state as st
-from ...core.spec import ArtifactSpec, QuestionSpec
+from ...core.spec import ArtifactSpec, QuestionSpec, State
 
 ASSESSMENT = Literal[
     "Feasible",
@@ -23,18 +22,54 @@ RECOMMENDATION = Literal[
 ]
 
 QUESTION_BANK: tuple[QuestionSpec, ...] = (
-    QuestionSpec("technical-integration", "Are there existing systems or services that the proposed solution must integrate with?"),
-    QuestionSpec("technical-capabilities", "What technology constraints, performance, security, data, scalability, or expertise requirements are known?"),
-    QuestionSpec("operational-processes", "What existing business processes, workflow changes, training, or user adoption activities would the solution require?"),
-    QuestionSpec("operational-resources", "Who would operate and maintain the solution, and what operational resources or team capabilities are available?"),
-    QuestionSpec("financial-budget", "What development, infrastructure, licensing, maintenance, and operating budget constraints are known?"),
-    QuestionSpec("financial-benefits", "What financial benefits, cost savings, revenue opportunities, or expected return are documented?"),
-    QuestionSpec("legal-regulatory", "What laws, regulations, industry requirements, third-party agreements, or compliance reviews apply?"),
-    QuestionSpec("legal-data", "Does the solution process personal or sensitive data, and are there storage or retention restrictions?"),
-    QuestionSpec("schedule-timeline", "What target delivery date, fixed deadline, or critical milestone applies to the initiative?"),
-    QuestionSpec("schedule-dependencies", "What external dependencies, resource constraints, testing, or deployment requirements could affect delivery?"),
-    QuestionSpec("market-demand", "What evidence supports market demand, target customer adoption, and competitive differentiation?"),
-    QuestionSpec("market-alignment", "How does the proposed solution align with the approved business goals and identified market opportunities or risks?"),
+    QuestionSpec(
+        "technical-integration",
+        "Are there existing systems or services that the proposed solution must integrate with?",
+    ),
+    QuestionSpec(
+        "technical-capabilities",
+        "What technology constraints, performance, security, data, scalability, or expertise requirements are known?",
+    ),
+    QuestionSpec(
+        "operational-processes",
+        "What existing business processes, workflow changes, training, or user adoption activities would the solution require?",
+    ),
+    QuestionSpec(
+        "operational-resources",
+        "Who would operate and maintain the solution, and what operational resources or team capabilities are available?",
+    ),
+    QuestionSpec(
+        "financial-budget",
+        "What development, infrastructure, licensing, maintenance, and operating budget constraints are known?",
+    ),
+    QuestionSpec(
+        "financial-benefits",
+        "What financial benefits, cost savings, revenue opportunities, or expected return are documented?",
+    ),
+    QuestionSpec(
+        "legal-regulatory",
+        "What laws, regulations, industry requirements, third-party agreements, or compliance reviews apply?",
+    ),
+    QuestionSpec(
+        "legal-data",
+        "Does the solution process personal or sensitive data, and are there storage or retention restrictions?",
+    ),
+    QuestionSpec(
+        "schedule-timeline",
+        "What target delivery date, fixed deadline, or critical milestone applies to the initiative?",
+    ),
+    QuestionSpec(
+        "schedule-dependencies",
+        "What external dependencies, resource constraints, testing, or deployment requirements could affect delivery?",
+    ),
+    QuestionSpec(
+        "market-demand",
+        "What evidence supports market demand, target customer adoption, and competitive differentiation?",
+    ),
+    QuestionSpec(
+        "market-alignment",
+        "How does the proposed solution align with the approved business goals and identified market opportunities or risks?",
+    ),
 )
 
 SYSTEM_PROMPT = """\
@@ -90,22 +125,12 @@ class FeasibilityDraft(BaseModel):
     conditions: list[str] = Field(default_factory=list)
 
 
-def _answer(state: dict, qid: str) -> str | None:
-    entry = st.question_entry(state, qid)
-    if entry["status"] != st.ANSWERED:
-        return None
-    text = " ".join((entry["answer"] or "").split())
-    if text.lower() in ("unknown", "not known", "not sure", "i don't know", "i do not know", "tbd", "n/a"):
-        return None
-    return text or None
-
-
 def _list(items: list[str] | None) -> str:
     values = [item for item in (items or []) if item and item.strip()]
     return ", ".join(values) if values else "TBD"
 
 
-def _dimension_section(title: str, finding: dict) -> list[str]:
+def _dimension_section(title: str, finding: State) -> list[str]:
     return [
         f"## {title}",
         "",
@@ -121,15 +146,14 @@ def _dimension_section(title: str, finding: dict) -> list[str]:
     ]
 
 
-def render_preview(state: dict) -> str:
+def render_preview(state: State) -> str:
     draft = state.get("draft") or {}
     return (
-        draft.get("executive_summary")
-        or "TBD. The feasibility assessment is awaiting sufficient evidence."
+        draft.get("executive_summary") or "TBD. The feasibility assessment is awaiting sufficient evidence."
     ).strip()
 
 
-def render_artifact(state: dict) -> str:
+def render_artifact(state: State) -> str:
     draft = state.get("draft")
     if not draft:
         raise ValueError("cannot render feasibility-study.md: no draft yet")
@@ -176,42 +200,41 @@ def render_artifact(state: dict) -> str:
     lines.extend(_dimension_section("7. Schedule Feasibility", schedule))
     lines.extend(_dimension_section("8. Market and Business Feasibility", market))
 
-    lines.extend([
-        "## 9. Risk Assessment",
-        "",
-        *[f"- {risk}" for risk in dict.fromkeys(risk_lines)],
-        "## 10. Dependencies and Constraints",
-        "",
-        "### Dependencies",
-        "",
-        *[f"- {item}" for item in dict.fromkeys(dependency_lines)],
-        "",
-        "### Constraints",
-        "",
-        *[f"- {item}" for item in dict.fromkeys(constraint_lines)],
-        "",
-        "## 11. Overall Feasibility Assessment",
-        "",
-        f"- **Recommendation:** {draft.get('overall_recommendation', 'Insufficient Information')}",
-        f"- **Justification:** {draft.get('overall_summary') or 'TBD'}",
-        f"- **Critical blockers:** {_list(draft.get('critical_blockers'))}",
-        f"- **Conditions:** {_list(draft.get('conditions'))}",
-        "",
-        "## 12. Open Questions and Information Gaps",
-        "",
-        *[f"- {item}" for item in dict.fromkeys(open_lines)],
-        "",
-        "## 13. Conclusion",
-        "",
-        draft.get("overall_summary") or "TBD",
-        "",
-    ])
+    lines.extend(
+        [
+            "## 9. Risk Assessment",
+            "",
+            *[f"- {risk}" for risk in dict.fromkeys(risk_lines)],
+            "## 10. Dependencies and Constraints",
+            "",
+            "### Dependencies",
+            "",
+            *[f"- {item}" for item in dict.fromkeys(dependency_lines)],
+            "",
+            "### Constraints",
+            "",
+            *[f"- {item}" for item in dict.fromkeys(constraint_lines)],
+            "",
+            "## 11. Overall Feasibility Assessment",
+            "",
+            f"- **Recommendation:** {draft.get('overall_recommendation', 'Insufficient Information')}",
+            f"- **Justification:** {draft.get('overall_summary') or 'TBD'}",
+            f"- **Critical blockers:** {_list(draft.get('critical_blockers'))}",
+            f"- **Conditions:** {_list(draft.get('conditions'))}",
+            "",
+            "## 12. Open Questions and Information Gaps",
+            "",
+            *[f"- {item}" for item in dict.fromkeys(open_lines)],
+            "",
+            "## 13. Conclusion",
+            "",
+            draft.get("overall_summary") or "TBD",
+            "",
+        ]
+    )
     if not risk_lines:
         lines.insert(lines.index("## 10. Dependencies and Constraints"), "- TBD")
-    if not dependency_lines:
-        pass
     if not open_lines:
-        lines = [line for line in lines]
         marker = "## 12. Open Questions and Information Gaps"
         idx = lines.index(marker)
         lines.insert(idx + 2, "- None identified")

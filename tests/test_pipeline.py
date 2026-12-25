@@ -4,12 +4,10 @@ import json
 
 from ideation_agent.artifacts.market_research.spec import SPEC as MR
 from ideation_agent.artifacts.problem_statement.spec import SPEC as PS
-from ideation_agent.artifacts.product_vision.spec import SPEC as PV
 from ideation_agent.pipeline import Pipeline
 from tests.fakes import (
     FakeAnalyst,
     FakeMarketAnalyst,
-    FakeProductVisionAnalyst,
     answered,
     extraction,
     improvement,
@@ -216,7 +214,15 @@ def test_improvements_before_approval_keep_the_stage_open(tmp_path):
 def test_default_pipeline_order_is_problem_market_business_goals_then_product_vision():
     from ideation_agent.artifacts import STAGES
 
-    assert [s.name for s in STAGES] == ["problem-statement", "market-research", "business-goals", "product-vision", "feasibility-study", "risk-assessment", "proof-of-concept"]
+    assert [s.name for s in STAGES] == [
+        "problem-statement",
+        "market-research",
+        "business-goals",
+        "product-vision",
+        "feasibility-study",
+        "risk-assessment",
+        "proof-of-concept",
+    ]
 
 
 def test_business_goals_starts_in_the_same_turn_market_research_is_approved(tmp_path):

@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-from ...core.spec import ArtifactSpec, QuestionSpec
+from ...core import state as st
+from ...core.spec import ArtifactSpec, QuestionSpec, State
 
 QUESTION_BANK: tuple[QuestionSpec, ...] = (
     QuestionSpec("problem-overview", "What problem are you trying to solve?"),
@@ -16,7 +17,9 @@ QUESTION_BANK: tuple[QuestionSpec, ...] = (
     QuestionSpec("affected-users", "Who experiences this problem?"),
     QuestionSpec("user-pain-points", "What difficulties or challenges do users face because of this problem?"),
     QuestionSpec("frequency", "How frequently does this problem occur?"),
-    QuestionSpec("business-impact", "How does this problem affect users, business operations, or organizational goals?"),
+    QuestionSpec(
+        "business-impact", "How does this problem affect users, business operations, or organizational goals?"
+    ),
     QuestionSpec("existing-practices", "How is this problem currently handled or addressed?"),
     QuestionSpec("existing-limitations", "What limitations or challenges exist in the current approach?"),
     QuestionSpec("consequences", "What happens if this problem remains unresolved?"),
@@ -59,11 +62,11 @@ class ProblemDraft(BaseModel):
     statement: str = Field(description="The full problem statement in Markdown.")
 
 
-def render_preview(state: dict) -> str:
+def render_preview(state: State) -> str:
     return ((state.get("draft") or {}).get("statement") or "").strip()
 
 
-def render_artifact(state: dict) -> str:
+def render_artifact(state: State) -> str:
     """Approved statement plus the collected business context. Nothing else."""
     detail = state.get("detail", "").strip()
     if not detail:
@@ -71,7 +74,7 @@ def render_artifact(state: dict) -> str:
 
     rows = []
     for q in state["questions"]:
-        answer = "Unknown" if q["status"] == "unknown" else q["answer"]
+        answer = "Unknown" if q["status"] == st.UNKNOWN else q["answer"]
         cells = [q["question"], answer or "Unknown"]
         rows.append("| " + " | ".join(" ".join(c.split()).replace("|", "\\|") for c in cells) + " |")
 

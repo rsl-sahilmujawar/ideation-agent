@@ -4,7 +4,8 @@ import json
 
 from ideation_agent.artifacts.market_research.spec import SPEC as MARKET
 from ideation_agent.artifacts.problem_statement.spec import QUESTION_IDS, SPEC
-from ideation_agent.core.workflow import ArtifactWorkflow, PREFILL_INTRO
+from ideation_agent.core.nodes import PREFILL_INTRO
+from ideation_agent.core.workflow import ArtifactWorkflow
 from tests.fakes import FakeAnalyst, FakeMarketAnalyst, answered, extraction, improvement, prefilled
 
 BACKGROUND = (
@@ -28,10 +29,14 @@ def entry(wf, qid):
 def test_quoted_answers_are_offered_together_for_confirmation(tmp_path):
     analyst = FakeAnalyst(
         extractions=[extraction([("problem-overview", "Parking is hard to find")])],
-        prefills=[prefilled([
-            ("affected-users", "Commuting students and staff", "Commuting students and staff"),
-            ("frequency", "Every weekday morning", "looking for parking every weekday morning"),
-        ])],
+        prefills=[
+            prefilled(
+                [
+                    ("affected-users", "Commuting students and staff", "Commuting students and staff"),
+                    ("frequency", "Every weekday morning", "looking for parking every weekday morning"),
+                ]
+            )
+        ],
     )
     wf = start(tmp_path, analyst)
     result = wf.submit("Parking is hard to find")
@@ -71,7 +76,10 @@ def test_ask_me_returns_the_offered_questions_to_pending(tmp_path):
     wf.submit("Something about parking")
     wf.submit("ask me")
     assert entry(wf, "affected-users") == {
-        "id": "affected-users", "question": "Who experiences this problem?", "answer": None, "status": "pending",
+        "id": "affected-users",
+        "question": "Who experiences this problem?",
+        "answer": None,
+        "status": "pending",
     }
     assert wf.state["workflow"]["prefilled"] == []
     assert wf.state["workflow"]["prefill_quotes"] == {}
@@ -79,10 +87,14 @@ def test_ask_me_returns_the_offered_questions_to_pending(tmp_path):
 
 def test_a_correction_replaces_only_the_offered_answer_it_names(tmp_path):
     analyst = FakeAnalyst(
-        prefills=[prefilled([
-            ("affected-users", "Commuting students and staff", "Commuting students and staff"),
-            ("frequency", "Every weekday morning", "every weekday morning"),
-        ])],
+        prefills=[
+            prefilled(
+                [
+                    ("affected-users", "Commuting students and staff", "Commuting students and staff"),
+                    ("frequency", "Every weekday morning", "every weekday morning"),
+                ]
+            )
+        ],
         improvements=[improvement([("affected-users", "Only staff"), ("consequences", "not offered")])],
     )
     wf = start(tmp_path, analyst)
@@ -95,11 +107,19 @@ def test_a_correction_replaces_only_the_offered_answer_it_names(tmp_path):
 
 def test_answers_without_a_real_quote_are_dropped(tmp_path):
     analyst = FakeAnalyst(
-        prefills=[prefilled([
-            ("affected-users", "International students", "International students living off campus"),  # not in text
-            ("frequency", "Daily", "daily"),  # too short to prove anything
-            ("unknown-id", "x", "Commuting students and staff"),
-        ])],
+        prefills=[
+            prefilled(
+                [
+                    (
+                        "affected-users",
+                        "International students",
+                        "International students living off campus",
+                    ),  # not in text
+                    ("frequency", "Daily", "daily"),  # too short to prove anything
+                    ("unknown-id", "x", "Commuting students and staff"),
+                ]
+            )
+        ],
     )
     wf = start(tmp_path, analyst)
     result = wf.submit("Something about parking")

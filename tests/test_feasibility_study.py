@@ -1,8 +1,8 @@
 import pytest
 
 from ideation_agent.artifacts.feasibility_study.spec import (
-    SPEC,
     QUESTION_BANK,
+    SPEC,
     FeasibilityDraft,
     render_artifact,
     render_preview,

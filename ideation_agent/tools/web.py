@@ -3,6 +3,8 @@
 - web_search uses the Brave Search API. It needs the BRAVE_API_KEY environment variable. Without it the tool
   returns a clear message and no search happens.
 - web_fetch reads one http or https page and returns its text, truncated. Nothing else is fetched.
+- The model picks the addresses, and a page it reads can suggest one, so addresses that resolve to this machine
+  or a private network are refused, on redirects too.
 
 Requests carry only the search query or the page URL. No user details are sent. The standard library is used
 so the package needs no extra dependency.
@@ -10,12 +12,15 @@ so the package needs no extra dependency.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
-import urllib.error
+import socket
 import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
+from http.client import HTTPMessage
+from typing import IO, Any
 
 from strands import tool
 
@@ -29,22 +34,22 @@ _TEXT_TYPES = ("text/html", "text/plain")
 
 
 class _TextExtractor(HTMLParser):
-    _SKIP = {"script", "style", "noscript", "svg", "head"}
+    _SKIP = frozenset({"script", "style", "noscript", "svg", "head"})
 
     def __init__(self) -> None:
         super().__init__()
         self._skip_depth = 0
         self.parts: list[str] = []
 
-    def handle_starttag(self, tag, attrs):
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in self._SKIP:
             self._skip_depth += 1
 
-    def handle_endtag(self, tag):
+    def handle_endtag(self, tag: str) -> None:
         if tag in self._SKIP and self._skip_depth:
             self._skip_depth -= 1
 
-    def handle_data(self, data):
+    def handle_data(self, data: str) -> None:
         if not self._skip_depth and data.strip():
             self.parts.append(data.strip())
 
@@ -60,7 +65,7 @@ def is_fetchable(url: str) -> bool:
     return parts.scheme in ("http", "https") and bool(parts.netloc)
 
 
-def format_results(payload: dict) -> str:
+def format_results(payload: dict[str, Any]) -> str:
     results = (payload.get("web") or {}).get("results") or []
     if not results:
         return "No results."
@@ -74,11 +79,37 @@ def format_results(payload: dict) -> str:
     return "\n".join(lines) or "No results."
 
 
+class BlockedAddressError(OSError):
+    """The address is not on the public internet."""
+
+
+def ensure_public(url: str) -> None:
+    """Raise BlockedAddressError unless `url` is http(s) and every address its host resolves to is public.
+
+    The connection resolves the name again, so a host that changes its answer in between is not caught."""
+    if not is_fetchable(url):
+        raise BlockedAddressError("only http and https addresses can be read")
+    parts = urllib.parse.urlsplit(url.strip())
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    for *_, address in socket.getaddrinfo(parts.hostname, port, type=socket.SOCK_STREAM):
+        ip = ipaddress.ip_address(str(address[0]).partition("%")[0])
+        if not ip.is_global or ip.is_multicast:
+            raise BlockedAddressError(f"{parts.hostname} is not a public address")
+
+
+class _PublicRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(
+        self, req: urllib.request.Request, fp: IO[bytes], code: int, msg: str, headers: HTTPMessage, newurl: str
+    ) -> urllib.request.Request | None:
+        ensure_public(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _get(url: str, headers: dict[str, str]) -> tuple[bytes, str]:
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **headers})
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-        body = response.read(MAX_BYTES)
-        return body, response.headers.get("Content-Type", "")
+    ensure_public(url)
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **headers})  # noqa: S310  (checked above)
+    with urllib.request.build_opener(_PublicRedirects).open(request, timeout=TIMEOUT_SECONDS) as response:
+        return response.read(MAX_BYTES), response.headers.get("Content-Type", "")
 
 
 def search_configured() -> bool:
@@ -101,9 +132,9 @@ def web_search(query: str) -> str:
     url = f"{SEARCH_ENDPOINT}?{urllib.parse.urlencode({'q': query.strip(), 'count': MAX_RESULTS})}"
     try:
         body, _ = _get(url, {"Accept": "application/json", "X-Subscription-Token": key})
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        return format_results(json.loads(body.decode("utf-8", "replace")))
+    except (OSError, ValueError) as exc:  # network errors, or a reply that is not JSON
         return f"Web search failed: {exc}"
-    return format_results(json.loads(body.decode("utf-8", "replace")))
 
 
 @tool
@@ -117,7 +148,7 @@ def web_fetch(url: str) -> str:
         return "Refused: only full http or https addresses can be read."
     try:
         body, content_type = _get(url.strip(), {"Accept": "text/html, text/plain"})
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    except (OSError, ValueError) as exc:
         return f"Could not read the page: {exc}"
     if not any(t in content_type for t in _TEXT_TYPES):
         return f"Refused: the page is not text ({content_type or 'unknown type'})."

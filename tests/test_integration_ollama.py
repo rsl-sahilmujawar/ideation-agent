@@ -61,6 +61,7 @@ MR_REPLIES = {
     "sources": "Not provided.",
 }
 
+
 def _agent_factory(spec):
     return StrandsArtifactAgent(spec, model_id=MODEL, host=HOST)
 
@@ -77,7 +78,7 @@ def test_extraction_returns_only_known_question_ids_and_finds_obvious_facts():
 
 @requires_ollama
 def test_full_pipeline_problem_statement_then_market_research_with_real_model(tmp_path):
-    pipe = Pipeline(tmp_path, _agent_factory)
+    pipe = Pipeline(tmp_path, _agent_factory, stages=(PS, MR))  # the replies below cover these two only
     result = pipe.start()
     result = pipe.submit(DESCRIPTION)
 
@@ -89,17 +90,18 @@ def test_full_pipeline_problem_statement_then_market_research_with_real_model(tm
         resume_at = wf.state["workflow"]["resume_at"]
         if resume_at == "request_approval":
             result = pipe.submit("Yes, that accurately describes it.")
-            if pipe.current is not None and pipe.current.spec.name == MR.name and pipe.current.state["workflow"]["resume_at"] == "extract_problem_context":
+            if (
+                pipe.current is not None
+                and pipe.current.spec.name == MR.name
+                and pipe.current.state["workflow"]["resume_at"] == "extract_problem_context"
+            ):
                 result = pipe.submit(MARKET_DESCRIPTION)
             continue
 
         current = wf.state["workflow"]["current_question"]
         replies = PS_REPLIES if wf.spec.name == PS.name else MR_REPLIES
         # After two clarifications on the same question, answer "I do not know". That is the designed exit.
-        if clarifications.get(current, 0) >= 2:
-            text = "I do not know."
-        else:
-            text = replies.get(current, "I do not know.")
+        text = "I do not know." if clarifications.get(current, 0) >= 2 else replies.get(current, "I do not know.")
         result = pipe.submit(text)
         if wf.state["workflow"]["current_question"] == current and result.awaiting_input:
             clarifications[current] = clarifications.get(current, 0) + 1

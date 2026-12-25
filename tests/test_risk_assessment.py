@@ -5,7 +5,6 @@ import pytest
 from ideation_agent.artifacts.risk_assessment.spec import (
     QUESTION_BANK,
     SPEC,
-    RiskAssessmentDraft,
     RiskItem,
     rating,
     render_artifact,
@@ -34,21 +33,29 @@ def _draft(**kwargs) -> dict:
 
 def test_spec_has_seven_questions_with_stable_ids():
     assert [q.id for q in QUESTION_BANK] == [
-        "risk-threats", "risk-likelihood", "risk-impact", "risk-mitigation",
-        "risk-owner", "risk-triggers", "risk-assumptions",
+        "risk-threats",
+        "risk-likelihood",
+        "risk-impact",
+        "risk-mitigation",
+        "risk-owner",
+        "risk-triggers",
+        "risk-assumptions",
     ]
     assert SPEC.filename == "risk-assessment.md"
 
 
-@pytest.mark.parametrize("likelihood, impact, expected", [
-    ("High", "High", "High"),
-    ("High", "Medium", "High"),
-    ("Medium", "Medium", "Medium"),
-    ("Low", "High", "Medium"),
-    ("Low", "Low", "Low"),
-    ("Unknown", "High", "Unrated"),
-    ("High", "Unknown", "Unrated"),
-])
+@pytest.mark.parametrize(
+    "likelihood, impact, expected",
+    [
+        ("High", "High", "High"),
+        ("High", "Medium", "High"),
+        ("Medium", "Medium", "Medium"),
+        ("Low", "High", "Medium"),
+        ("Low", "Low", "Low"),
+        ("Unknown", "High", "Unrated"),
+        ("High", "Unknown", "Unrated"),
+    ],
+)
 def test_rating_comes_from_likelihood_and_impact(likelihood, impact, expected):
     assert rating(likelihood, impact) == expected
 

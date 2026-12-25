@@ -6,12 +6,11 @@ from ideation_agent.artifacts.business_goals.spec import (
     QUESTION_BANK,
     SPEC,
     BusinessGoalItem,
-    BusinessGoalsDraft,
     render_artifact,
     render_body,
 )
 from ideation_agent.core import state as st
-from ideation_agent.core.agent import ImprovementInterpretation
+from ideation_agent.core.analyst import ImprovementInterpretation
 from ideation_agent.core.workflow import ArtifactWorkflow
 from tests.fakes import FakeBusinessGoalsAnalyst, answered, extraction, improvement
 
@@ -37,10 +36,17 @@ def _state(answers: dict[str, str], draft: dict, initial: str = "Campus parking 
 
 # ---------------------------------------------------------------- spec and rendering
 
+
 def test_spec_has_eight_questions_with_stable_ids():
     assert [q.id for q in QUESTION_BANK] == [
-        "goals-outcomes", "goals-justification", "goals-audience", "goals-priority",
-        "goals-metrics", "goals-timeline", "goals-dependencies", "goals-constraints",
+        "goals-outcomes",
+        "goals-justification",
+        "goals-audience",
+        "goals-priority",
+        "goals-metrics",
+        "goals-timeline",
+        "goals-dependencies",
+        "goals-constraints",
     ]
 
 
@@ -52,10 +58,17 @@ def test_render_refuses_without_goals():
 
 
 def test_goal_with_high_priority_is_primary_and_others_secondary():
-    body = render_body(_state({}, _draft(goals=[
-        _goal(name="Cut search time", priority="High"),
-        _goal(name="Improve reporting", priority="Low"),
-    ])))
+    body = render_body(
+        _state(
+            {},
+            _draft(
+                goals=[
+                    _goal(name="Cut search time", priority="High"),
+                    _goal(name="Improve reporting", priority="Low"),
+                ]
+            ),
+        )
+    )
     primary, secondary = body.split("## Secondary Business Goals")
     assert "**Cut search time**" in primary.split("## Primary Business Goals")[1]
     assert "**Improve reporting**" in secondary
@@ -68,15 +81,20 @@ def test_all_goals_are_primary_when_none_is_high_priority_is_not_split():
 
 
 def test_supplied_number_in_a_metric_is_not_marked():
-    body = render_body(_state({"goals-metrics": "Under 5 minutes per day"},
-                              _draft(goals=[_goal(success_metrics=["Under 5 minutes per day"])])))
+    body = render_body(
+        _state(
+            {"goals-metrics": "Under 5 minutes per day"},
+            _draft(goals=[_goal(success_metrics=["Under 5 minutes per day"])]),
+        )
+    )
     assert "Under 5 minutes per day" in body
     assert "[UNVERIFIED]" not in body
 
 
 def test_number_not_in_answers_is_marked_unverified():
-    body = render_body(_state({"goals-metrics": "Fewer complaints"},
-                              _draft(goals=[_goal(success_metrics=["10000 active users"])])))
+    body = render_body(
+        _state({"goals-metrics": "Fewer complaints"}, _draft(goals=[_goal(success_metrics=["10000 active users"])]))
+    )
     assert "10000 active users [UNVERIFIED]" in body
 
 
@@ -90,8 +108,13 @@ def test_missing_fields_are_tbd_not_invented():
 def test_artifact_has_title_status_and_sections():
     out = render_artifact(_state({}, _draft(overview="Helps students park.", goals=[_goal()])))
     assert out.startswith("# Business Goals\n\nStatus: Approved")
-    for heading in ("## Overview", "## Primary Business Goals", "## Goal Details",
-                    "## Business Success Metrics", "## Business Constraints and Assumptions"):
+    for heading in (
+        "## Overview",
+        "## Primary Business Goals",
+        "## Goal Details",
+        "## Business Success Metrics",
+        "## Business Constraints and Assumptions",
+    ):
         assert heading in out
 
 
@@ -101,6 +124,7 @@ def test_goal_details_use_the_goal_name_as_heading():
 
 
 # ---------------------------------------------------------------- workflow paths
+
 
 def _analyst(**kwargs):
     return FakeBusinessGoalsAnalyst(
@@ -133,8 +157,7 @@ def test_rejection_asks_for_details_then_regenerates(tmp_path):
     analyst = _analyst(
         responses=[answered(f"a{i}") for i in range(7)],
         decisions=["reject"],
-        improvements=[ImprovementInterpretation(status="no_details"),
-                      improvement([("goals-priority", "High")])],
+        improvements=[ImprovementInterpretation(status="no_details"), improvement([("goals-priority", "High")])],
     )
     wf = _start(tmp_path, analyst)
     for _ in range(7):

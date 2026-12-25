@@ -3,10 +3,11 @@
 import json
 
 from ideation_agent.artifacts.market_research.spec import SPEC as MR
-from ideation_agent.artifacts.problem_statement.spec import QUESTION_IDS, SPEC as PS
+from ideation_agent.artifacts.problem_statement.spec import QUESTION_IDS
+from ideation_agent.artifacts.problem_statement.spec import SPEC as PS
+from ideation_agent.core.messages import Notice
 from ideation_agent.core.workflow import ArtifactWorkflow
 from ideation_agent.pipeline import COMMANDS_HELP, Pipeline
-from ideation_agent.ui import is_notice
 from tests.fakes import FakeAnalyst, FakeMarketAnalyst, answered, extraction
 
 
@@ -48,7 +49,7 @@ def test_help_lists_every_command(tmp_path):
     assert result.messages == [COMMANDS_HELP]
     for command in ("/status", "/skip", "/back", "/redo", "/help", "/quit"):
         assert command in COMMANDS_HELP
-    assert is_notice(result.messages[0])
+    assert isinstance(result.messages[0], Notice)
     assert result.awaiting_input
 
 
@@ -57,7 +58,7 @@ def test_an_unknown_command_does_not_reach_the_model(tmp_path):
     pipe = pipe_with(tmp_path, ps=ps)
     result = pipe.submit("/frobnicate")
     assert result.messages[0].startswith("Unknown command /frobnicate")
-    assert is_notice(result.messages[0])
+    assert isinstance(result.messages[0], Notice)
     assert pipe.current.state["workflow"]["resume_at"] == "extract_problem_context"
 
 
@@ -69,7 +70,7 @@ def test_status_shows_stages_and_this_stages_answers(tmp_path):
     pipe.submit("Parking is chaos")
     pipe.submit("/skip")
     text = pipe.submit("/status").messages[0]
-    assert is_notice(text)
+    assert isinstance(text, Notice)
     assert "  ▸ 1. Problem Statement" in text
     assert "    2. Market Research" in text
     assert "Problem Statement: 1 answered, 1 unknown, 7 to go" in text
@@ -95,7 +96,7 @@ def test_skip_records_the_question_as_unknown_and_asks_the_next(tmp_path):
     pipe.submit("Parking is chaos")
     result = pipe.submit("/skip")
     assert result.messages[0] == "Skipped: In what situation or circumstances does this problem occur?"
-    assert is_notice(result.messages[0])
+    assert isinstance(result.messages[0], Notice)
     assert result.messages[-1] == "Who experiences this problem?"
     assert entry(pipe.current.state, "problem-context") == {
         "id": "problem-context",
@@ -144,8 +145,11 @@ def test_back_undoes_the_last_answer_and_asks_it_again(tmp_path):
     assert entry(pipe.current.state, "problem-context")["status"] == "answered"
 
     result = pipe.submit("/back")
-    assert result.messages == ["Undone. Back to the previous step.", "In what situation or circumstances does this problem occur?"]
-    assert is_notice(result.messages[0]) and not is_notice(result.messages[1])
+    assert result.messages == [
+        "Undone. Back to the previous step.",
+        "In what situation or circumstances does this problem occur?",
+    ]
+    assert isinstance(result.messages[0], Notice) and not isinstance(result.messages[1], Notice)
     assert entry(pipe.current.state, "problem-context")["status"] == "pending"
     saved = json.loads((tmp_path / ".state" / "problem-statement.json").read_text())
     assert entry(saved, "problem-context")["status"] == "pending"
@@ -249,7 +253,7 @@ def test_redo_rejects_a_stage_that_is_not_approved(tmp_path):
     assert result.messages[0] == "Nothing to reopen called 'market-research'. Approved stages: 1 problem-statement."
     result = pipe.submit("/redo")
     assert result.messages[0] == "Which stage? Approved stages: 1 problem-statement. Example: /redo problem-statement"
-    assert is_notice(result.messages[0])
+    assert isinstance(result.messages[0], Notice)
 
 
 def test_redo_warns_about_approved_later_stages(tmp_path):

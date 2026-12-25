@@ -1,7 +1,7 @@
 """The single entry point for the ideation agent.
 
     python -m ideation_agent --project ./my-project [--model llama3.1:latest] [--host http://localhost:11434]
-                             [--num-ctx 16384]
+                             [--num-ctx 16384] [--log-file run.log]
 
 Runs the whole pipeline in the order defined by artifacts.STAGES.
 Artifacts go to <project>/ideation/. Progress is saved after every turn in <project>/.state/.
@@ -11,14 +11,25 @@ Re-running with the same --project resumes. Type /help for commands, /quit to st
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 from pathlib import Path
 
 from .artifacts import STAGES
-from .core.agent import DEFAULT_HOST, DEFAULT_MODEL, DEFAULT_NUM_CTX
+from .core.agent import DEFAULT_HOST, DEFAULT_MODEL, DEFAULT_NUM_CTX, StrandsArtifactAgent
+from .core.errors import IdeationError
+from .core.messages import ErrorNotice, Notice
+from .core.spec import ArtifactSpec
 from .pipeline import Pipeline, PipelineResult
-from .ui import Terminal, is_notice
+from .ui import Terminal
+
+
+def _token_count(text: str) -> int:
+    value = int(text)
+    if value <= 0:
+        raise argparse.ArgumentTypeError("must be greater than 0")
+    return value
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
@@ -28,10 +39,12 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--host", default=os.environ.get("OLLAMA_HOST", DEFAULT_HOST), help="Ollama host URL.")
     p.add_argument(
         "--num-ctx",
-        type=int,
-        default=int(os.environ.get("IDEATION_NUM_CTX", DEFAULT_NUM_CTX)),
+        type=_token_count,
+        # Kept as text, so argparse checks the environment's value as it does the flag's.
+        default=os.environ.get("IDEATION_NUM_CTX", str(DEFAULT_NUM_CTX)),
         help=f"Context window in tokens asked of Ollama (default {DEFAULT_NUM_CTX}). Larger uses more memory.",
     )
+    p.add_argument("--log-file", type=Path, help="Append model call timings and failures here. Holds no answers.")
     return p.parse_args(argv)
 
 
@@ -57,7 +70,7 @@ def _show(term: Terminal, result: PipelineResult, shown_stage: str | None) -> st
         pending.clear()
 
     for message in result.messages:
-        if is_notice(message):
+        if isinstance(message, Notice):
             flush()
             term.notice(message)
         else:
@@ -68,15 +81,34 @@ def _show(term: Terminal, result: PipelineResult, shown_stage: str | None) -> st
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(sys.argv[1:] if argv is None else argv)
+    if args.log_file:
+        _log_to(args.log_file)
+    term = Terminal()
+    try:
+        return _run(args, term)
+    except IdeationError as exc:
+        term.notice(ErrorNotice(f"Error: {exc}"))
+        return 1
+
+
+def _log_to(path: Path) -> None:
+    """Log this package only. Its messages hold no user text; a dependency's might."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handler = logging.FileHandler(path, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    package = logging.getLogger("ideation_agent")
+    package.addHandler(handler)
+    package.setLevel(logging.INFO)
+    package.propagate = False
+
+
+def _run(args: argparse.Namespace, term: Terminal) -> int:
     args.project.mkdir(parents=True, exist_ok=True)
 
-    term = Terminal()
-    pipeline = Pipeline(
-        args.project,
-        analyst_factory=lambda stage: stage.make_analyst(
-            model_id=args.model, host=args.host, status=term.status, num_ctx=args.num_ctx
-        ),
-    )
+    def analyst_for(spec: ArtifactSpec) -> StrandsArtifactAgent:
+        return StrandsArtifactAgent(spec, model_id=args.model, host=args.host, status=term.status, num_ctx=args.num_ctx)
+
+    pipeline = Pipeline(args.project, analyst_for)
     result = pipeline.start()
     if result.status != "done":
         term.notice(HINT)

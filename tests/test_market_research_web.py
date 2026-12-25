@@ -22,7 +22,19 @@ def test_spec_declares_the_two_web_tools():
 
 
 def test_finding_with_a_url_is_shown_with_its_source():
-    body = render_body(_state(_draft([{"statement": "Students spend 30 minutes a day searching.", "url": "https://example.com/study", "kind": "trend"}])))
+    body = render_body(
+        _state(
+            _draft(
+                [
+                    {
+                        "statement": "Students spend 30 minutes a day searching.",
+                        "url": "https://example.com/study",
+                        "kind": "trend",
+                    }
+                ]
+            )
+        )
+    )
     assert "- Students spend 30 minutes a day searching. (trend) Source: https://example.com/study" in body
     assert "- Web: https://example.com/study" in body
 
@@ -39,7 +51,13 @@ def test_finding_with_a_non_web_url_is_dropped():
 
 
 def test_model_numbers_in_a_web_finding_are_not_marked_unverified():
-    body = render_body(_state(_draft([{"statement": "About 12000 students commute.", "url": "https://example.com/a", "kind": "market_size"}])))
+    body = render_body(
+        _state(
+            _draft(
+                [{"statement": "About 12000 students commute.", "url": "https://example.com/a", "kind": "market_size"}]
+            )
+        )
+    )
     assert "About 12000 students commute. (market_size) Source: https://example.com/a" in body
     assert "[UNVERIFIED]" not in body.split("## Web Findings")[1].split("## Sources")[0]
 

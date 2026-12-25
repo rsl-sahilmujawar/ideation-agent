@@ -5,12 +5,11 @@ import pytest
 from ideation_agent.artifacts.product_vision.spec import (
     QUESTION_BANK,
     SPEC,
-    ProductVisionDraft,
     render_artifact,
     render_body,
 )
 from ideation_agent.core import state as st
-from ideation_agent.core.agent import ImprovementInterpretation
+from ideation_agent.core.analyst import ImprovementInterpretation
 from ideation_agent.core.workflow import ArtifactWorkflow
 from tests.fakes import FakeProductVisionAnalyst, answered, extraction, improvement
 
@@ -25,27 +24,47 @@ def _state(answers: dict[str, str], draft: dict, initial: str = "A product for c
 
 
 def _draft(**kwargs) -> dict:
-    base = {"vision": "", "target_users": [], "value": [], "differentiators": [], "success_measures": [],
-            "principles": [], "out_of_scope": [], "constraints": []}
+    base = {
+        "vision": "",
+        "target_users": [],
+        "value": [],
+        "differentiators": [],
+        "success_measures": [],
+        "principles": [],
+        "out_of_scope": [],
+        "constraints": [],
+    }
     base.update(kwargs)
     return base
 
 
 def test_spec_has_eight_questions_with_stable_ids():
     assert [q.id for q in QUESTION_BANK] == [
-        "vision-purpose", "vision-users", "vision-value", "vision-differentiator",
-        "vision-success", "vision-principles", "vision-boundaries", "vision-constraints",
+        "vision-purpose",
+        "vision-users",
+        "vision-value",
+        "vision-differentiator",
+        "vision-success",
+        "vision-principles",
+        "vision-boundaries",
+        "vision-constraints",
     ]
 
 
 def test_unsupplied_number_in_success_measure_is_marked_unverified():
-    body = render_body(_state({"vision-purpose": "Help students park"}, _draft(success_measures=["10000 active users"])))
+    body = render_body(
+        _state({"vision-purpose": "Help students park"}, _draft(success_measures=["10000 active users"]))
+    )
     assert "10000 active users [UNVERIFIED]" in body
 
 
 def test_supplied_number_in_success_measure_is_not_marked():
-    body = render_body(_state({"vision-success": "10000 active users in 3 years"},
-                              _draft(success_measures=["10000 active users in 3 years"])))
+    body = render_body(
+        _state(
+            {"vision-success": "10000 active users in 3 years"},
+            _draft(success_measures=["10000 active users in 3 years"]),
+        )
+    )
     assert "- 10000 active users in 3 years" in body
     assert "[UNVERIFIED]" not in body
 
@@ -56,23 +75,34 @@ def test_missing_vision_is_tbd_not_invented():
 
 
 def test_not_known_reply_is_treated_as_no_differentiator():
-    body = render_body(_state({"vision-differentiator": "Not yet known."},
-                              _draft(differentiators=["Cheaper than the car park"])))
+    body = render_body(
+        _state({"vision-differentiator": "Not yet known."}, _draft(differentiators=["Cheaper than the car park"]))
+    )
     assert "[TBD] The user did not describe a differentiator." in body
     assert "Cheaper than the car park" not in body
 
 
 def test_user_supplied_differentiator_is_rendered():
-    body = render_body(_state({"vision-differentiator": "Cheaper than the car park"},
-                              _draft(differentiators=["Cheaper than the car park"])))
+    body = render_body(
+        _state(
+            {"vision-differentiator": "Cheaper than the car park"},
+            _draft(differentiators=["Cheaper than the car park"]),
+        )
+    )
     assert "- Cheaper than the car park" in body
 
 
 def test_artifact_has_title_status_and_sections():
     out = render_artifact(_state({}, _draft(vision="Helps students park.")))
     assert out.startswith("# Product Vision\n\nStatus: Approved")
-    for heading in ("## Vision", "## Target Users and Value", "## Differentiation", "## Success Measures",
-                    "## Guiding Principles", "## Boundaries and Constraints"):
+    for heading in (
+        "## Vision",
+        "## Target Users and Value",
+        "## Differentiation",
+        "## Success Measures",
+        "## Guiding Principles",
+        "## Boundaries and Constraints",
+    ):
         assert heading in out
 
 
@@ -82,6 +112,7 @@ def test_render_refuses_without_a_draft():
 
 
 # ---------------------------------------------------------------- workflow paths
+
 
 def _analyst(**kwargs):
     return FakeProductVisionAnalyst(
@@ -114,8 +145,10 @@ def test_rejection_asks_for_details_then_regenerates(tmp_path):
     analyst = _analyst(
         responses=[answered(f"a{i}") for i in range(7)],
         decisions=["reject"],
-        improvements=[ImprovementInterpretation(status="no_details"),
-                      improvement([("vision-principles", "Privacy first")])],
+        improvements=[
+            ImprovementInterpretation(status="no_details"),
+            improvement([("vision-principles", "Privacy first")]),
+        ],
     )
     wf = _start(tmp_path, analyst)
     for _ in range(7):
