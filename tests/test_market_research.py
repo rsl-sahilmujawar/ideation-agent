@@ -3,8 +3,8 @@
 import pytest
 
 from ideation_agent.artifacts.market_research.spec import (
-    SPEC,
     QUESTION_BANK,
+    SPEC,
     Competitor,
     MarketDraft,
     render_artifact,
@@ -291,7 +291,7 @@ def test_correction_overwrites_an_answered_market_question(tmp_path):
 
 
 def test_rejection_asks_for_details_then_regenerates_without_writing(tmp_path):
-    from ideation_agent.core.agent import ImprovementInterpretation
+    from ideation_agent.core.analyst import ImprovementInterpretation
     from tests.fakes import improvement
 
     analyst = _mr_analyst(

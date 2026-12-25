@@ -31,7 +31,7 @@ class ArtifactSpec:
     approval_question: str
     render_preview: Callable[[State], str]  # text shown for approval, from state["draft"]
     render_artifact: Callable[[State], str]  # final Markdown, written on approval
-    tools: tuple = ()  # callable tools the agent may use in a research step before drafting; empty means none
+    tools: tuple[Any, ...] = ()  # callable tools the agent may use in a research step before drafting; empty means none
     # Whether the research step can do anything useful right now, e.g. a search key is set. When False, the
     # draft is written without research instead of handing the model tools that can only fail.
     research_ready: Callable[[], bool] = lambda: True
@@ -42,27 +42,6 @@ class ArtifactSpec:
     @property
     def filename(self) -> str:
         return f"{self.name}.md"
-
-    def make_analyst(
-        self, model_id: str | None = None, host: str | None = None, status=None, num_ctx: int | None = None
-    ):
-        """The language-model agent for this artifact. Imported lazily so the spec stays light to import.
-        `status`, if given, is called with a short label (e.g. "Drafting the Problem Statement") before each model call."""
-        from .agent import DEFAULT_HOST, DEFAULT_MODEL, DEFAULT_NUM_CTX, StrandsArtifactAgent
-
-        return StrandsArtifactAgent(
-            self,
-            model_id=model_id or DEFAULT_MODEL,
-            host=host or DEFAULT_HOST,
-            status=status,
-            num_ctx=num_ctx or DEFAULT_NUM_CTX,
-        )
-
-    def open(self, project_dir, analyst, background: str | None = None, digest: str | None = None):
-        """A workflow for this artifact in one project. Same interface as every other stage."""
-        from .workflow import ArtifactWorkflow
-
-        return ArtifactWorkflow(self, analyst, project_dir, background=background, digest=digest)
 
     @property
     def question_ids(self) -> tuple[str, ...]:

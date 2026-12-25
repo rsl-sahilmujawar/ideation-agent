@@ -17,9 +17,11 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import TextIO
+
+from .core.messages import ErrorNotice
 
 RESET = "\033[0m"
 BOLD = "\033[1m"
@@ -32,38 +34,15 @@ CLEAR_LINE = "\r\033[K"
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_DELAY = 0.3  # seconds before the spinner appears, so instant turns do not flicker
 SPINNER_INTERVAL = 0.1
-MODEL_ERROR_PREFIX = "Model error:"  # kept in step with core.workflow.MODEL_ERROR_PREFIX
-# Output of session commands (/help, /status, /skip, /back, /redo), kept in step with core.workflow and pipeline.
-COMMAND_PREFIXES = (
-    "Commands:",
-    "Stages:",
-    "Skipped:",
-    "Nothing to",
-    "Undone.",
-    "Reopened",
-    "Unknown command",
-    "Which stage?",
-)
 
 AGENT_LABEL = "Agent"
 YOU_LABEL = "You"
 
 
-def is_notice(text: str) -> bool:
-    """Notices from the tool itself, not questions or drafts from the agent."""
-    return (
-        text.startswith(
-            ("All stages are complete", "Not written.", "Progress saved", MODEL_ERROR_PREFIX) + COMMAND_PREFIXES
-        )
-        or " approved. Written to " in text
-        or text.endswith("is already approved and written.")
-    )
-
-
 class Spinner:
     """Redraws one line ("⠋ Drafting the Problem Statement… 12s") from a background thread until stopped."""
 
-    def __init__(self, out: TextIO, style, label: str = "Thinking"):
+    def __init__(self, out: TextIO, style: Callable[[str, str], str], label: str = "Thinking") -> None:
         self.out = out
         self.style = style
         self.label = label
@@ -97,7 +76,7 @@ class Spinner:
 
 
 class Terminal:
-    def __init__(self, out: TextIO = sys.stdout, color: bool | None = None, animate: bool | None = None):
+    def __init__(self, out: TextIO = sys.stdout, color: bool | None = None, animate: bool | None = None) -> None:
         self.out = out
         if color is None:
             color = out.isatty() and "NO_COLOR" not in os.environ
@@ -128,7 +107,7 @@ class Terminal:
                     self._print(f"  {indent}{line}".rstrip())
 
     def notice(self, message: str) -> None:
-        code = YELLOW if message.startswith(MODEL_ERROR_PREFIX) else DIM
+        code = YELLOW if isinstance(message, ErrorNotice) else DIM
         self._print()
         for line in message.splitlines() or [""]:
             self._print(f"  {self._style(code, '· ' + line)}")

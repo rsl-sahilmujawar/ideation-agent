@@ -10,21 +10,10 @@ Research) as read-only background, so it runs after Market Research.
 
 from __future__ import annotations
 
-import re
-
 from pydantic import BaseModel, Field
 
-from ...core import state as st
-from ...core.spec import ArtifactSpec, QuestionSpec
-
-UNVERIFIED = "[UNVERIFIED]"
-TBD = "[TBD]"
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)*%?")
-_NO_ANSWER = re.compile(
-    r"^\s*(not yet known|not known|unknown|not sure|no idea|don'?t know|i don'?t know|n/?a|none|"
-    r"not provided|not applicable|tbd)\.?\s*$",
-    re.IGNORECASE,
-)
+from ...core.rendering import TBD, approved_document, checked_bullets, checked_line, flat, user_input
+from ...core.spec import ArtifactSpec, QuestionSpec, State
 
 QUESTION_BANK: tuple[QuestionSpec, ...] = (
     QuestionSpec(
@@ -95,111 +84,87 @@ class BusinessGoalsDraft(BaseModel):
 # ---------------------------------------------------------------- rendering
 
 
-def _flat(text: str | None) -> str:
-    return " ".join((text or "").split())
-
-
-def _user_input(state: dict) -> str:
-    parts = [state["workflow"].get("initial_description") or ""]
-    parts += [q["answer"] or "" for q in state["questions"] if q["status"] == st.ANSWERED]
-    return " ".join(parts)
-
-
-def _line(text: str, user_input: str) -> str:
-    """A model line is kept only if every number in it appears in the user's input; otherwise it is marked."""
-    text = _flat(text)
-    supplied = set(_NUMBER.findall(user_input))
-    if any(tok not in supplied for tok in _NUMBER.findall(text)):
-        return f"{text} {UNVERIFIED}"
-    return text
-
-
-def _value(value: object, user_input: str) -> str:
+def _value(value: object, said: str) -> str:
     if isinstance(value, list):
-        items = [_line(str(v), user_input) for v in value if _flat(str(v))]
+        items = [checked_line(str(v), said) for v in value if flat(str(v))]
         return ", ".join(items) if items else TBD
-    text = _flat(str(value)) if value not in (None, "") else ""
-    return _line(text, user_input) if text else TBD
+    text = flat(str(value)) if value not in (None, "") else ""
+    return checked_line(text, said) if text else TBD
 
 
-def _bullets(values: list[str], user_input: str, empty: str) -> list[str]:
-    lines = [f"- {_line(v, user_input)}" for v in values if _flat(v)]
-    return lines or [f"- {empty}"]
+def _is_primary(goal: State) -> bool:
+    return flat(goal.get("priority")).lower() in _PRIMARY_PRIORITIES
 
 
-def _is_primary(goal: dict) -> bool:
-    return _flat(goal.get("priority")).lower() in _PRIMARY_PRIORITIES
+def _goal_list(goals: list[State], said: str) -> list[str]:
+    return [f"- **{g['name']}** - {_value(g.get('description'), said)}" for g in goals]
 
 
-def _goal_list(goals: list[dict], user_input: str) -> list[str]:
-    return [f"- **{g['name']}** - {_value(g.get('description'), user_input)}" for g in goals]
-
-
-def render_body(state: dict) -> str:
+def render_body(state: State) -> str:
     draft = state.get("draft")
     if not draft or not draft.get("goals"):
         raise ValueError("cannot render business-goals.md: no goals identified")
-    user_input = _user_input(state)
+    said = user_input(state)
     goals = draft["goals"]
     primary = [g for g in goals if _is_primary(g)] or goals
     secondary = [g for g in goals if g not in primary]
 
-    overview = _flat(draft.get("overview"))
+    overview = flat(draft.get("overview"))
     body = [
         "## Overview",
         "",
-        _line(overview, user_input) if overview else f"{TBD} The user did not describe the business outcomes.",
+        checked_line(overview, said) if overview else f"{TBD} The user did not describe the business outcomes.",
         "",
         "## Primary Business Goals",
         "",
-        *_goal_list(primary, user_input),
+        *_goal_list(primary, said),
     ]
     if secondary:
-        body += ["", "## Secondary Business Goals", "", *_goal_list(secondary, user_input)]
+        body += ["", "## Secondary Business Goals", "", *_goal_list(secondary, said)]
 
     body += ["", "## Goal Details", ""]
     for goal in goals:
         body += [
             f"### {goal['name']}",
             "",
-            f"- **Description:** {_value(goal.get('description'), user_input)}",
-            f"- **Business justification:** {_value(goal.get('business_justification'), user_input)}",
-            f"- **Expected business outcome:** {_value(goal.get('expected_outcome'), user_input)}",
-            f"- **Target audience / stakeholders:** {_value(goal.get('target_audience'), user_input)}",
-            f"- **Priority:** {_value(goal.get('priority'), user_input)}",
-            f"- **Success metrics / KPIs:** {_value(goal.get('success_metrics'), user_input)}",
-            f"- **Target timeline:** {_value(goal.get('target_timeline'), user_input)}",
-            f"- **Dependencies:** {_value(goal.get('dependencies'), user_input)}",
+            f"- **Description:** {_value(goal.get('description'), said)}",
+            f"- **Business justification:** {_value(goal.get('business_justification'), said)}",
+            f"- **Expected business outcome:** {_value(goal.get('expected_outcome'), said)}",
+            f"- **Target audience / stakeholders:** {_value(goal.get('target_audience'), said)}",
+            f"- **Priority:** {_value(goal.get('priority'), said)}",
+            f"- **Success metrics / KPIs:** {_value(goal.get('success_metrics'), said)}",
+            f"- **Target timeline:** {_value(goal.get('target_timeline'), said)}",
+            f"- **Dependencies:** {_value(goal.get('dependencies'), said)}",
             "",
         ]
 
-    metrics = []
+    metrics: list[str] = []
     for goal in goals:
-        metrics.extend(_flat(m) for m in goal.get("success_metrics") or [] if _flat(m))
+        metrics.extend(flat(m) for m in goal.get("success_metrics") or [] if flat(m))
     body += [
         "## Business Success Metrics",
         "",
-        *_bullets(list(dict.fromkeys(metrics)), user_input, f"{TBD} No success metrics were provided by the user."),
+        *checked_bullets(list(dict.fromkeys(metrics)), said, f"{TBD} No success metrics were provided by the user."),
         "",
         "## Business Constraints and Assumptions",
         "",
         "### Constraints",
         "",
-        *_bullets(draft.get("constraints") or [], user_input, "None identified"),
+        *checked_bullets(draft.get("constraints") or [], said, "None identified"),
         "",
         "### Assumptions",
         "",
-        *_bullets(draft.get("assumptions") or [], user_input, "None identified"),
+        *checked_bullets(draft.get("assumptions") or [], said, "None identified"),
     ]
     return "\n".join(body) + "\n"
 
 
-def render_preview(state: dict) -> str:
+def render_preview(state: State) -> str:
     return render_body(state).strip()
 
 
-def render_artifact(state: dict) -> str:
-    return "\n".join(["# Business Goals", "", "Status: Approved", "", render_body(state)])
+def render_artifact(state: State) -> str:
+    return approved_document("Business Goals", render_body(state))
 
 
 SPEC = ArtifactSpec(

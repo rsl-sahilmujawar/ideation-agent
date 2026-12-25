@@ -8,17 +8,13 @@ import time
 import pytest
 
 from ideation_agent.artifacts.problem_statement.spec import QUESTION_IDS, SPEC
-from ideation_agent.core.agent import (
-    AnalystError,
-    Decision,
-    ExtractionResult,
-    StrandsArtifactAgent,
-    describe_failure,
-)
+from ideation_agent.core.agent import StrandsArtifactAgent, describe_failure
+from ideation_agent.core.analyst import Decision, ExtractionResult
+from ideation_agent.core.errors import AnalystError
+from ideation_agent.core.messages import ErrorNotice
 from ideation_agent.core.workflow import ArtifactWorkflow
-from ideation_agent.ui import Terminal, is_notice
+from ideation_agent.ui import Terminal
 from tests.fakes import FakeAnalyst, answered, extraction
-
 
 # ---------------------------------------------------------------- agent retries
 
@@ -122,7 +118,7 @@ def test_a_model_failure_keeps_the_user_at_the_same_question(tmp_path):
     assert result.awaiting_input
     assert result.messages[0].startswith("Model error: Could not reach Ollama")
     assert "Send it again" in result.messages[0]
-    assert is_notice(result.messages[0])
+    assert isinstance(result.messages[0], ErrorNotice)
     assert wf.state == before
     assert json.loads(state_file.read_text()) == before
 
@@ -162,5 +158,5 @@ def test_status_without_a_spinner_does_nothing():
 
 def test_model_errors_are_shown_in_yellow():
     buf = io.StringIO()
-    Terminal(buf, color=True).notice("Model error: boom")
+    Terminal(buf, color=True).notice(ErrorNotice("Model error: boom"))
     assert "\033[33m" in buf.getvalue()

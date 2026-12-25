@@ -40,7 +40,7 @@ STOPWORDS = set(
     its it's may might must of on or our over should so such than that the their them then there these they this
     those through to too under up us very was we were what when where which while who whom why will with would you
     your about also any each other more most some only own same both just yet all because before after during
-    out off again further once here many much per via""".split()
+    out off again further once here many much per via""".split()  # noqa: SIM905  (a list of 130 literals reads worse)
 )
 
 

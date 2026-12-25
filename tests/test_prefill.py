@@ -4,7 +4,8 @@ import json
 
 from ideation_agent.artifacts.market_research.spec import SPEC as MARKET
 from ideation_agent.artifacts.problem_statement.spec import QUESTION_IDS, SPEC
-from ideation_agent.core.workflow import ArtifactWorkflow, PREFILL_INTRO
+from ideation_agent.core.nodes import PREFILL_INTRO
+from ideation_agent.core.workflow import ArtifactWorkflow
 from tests.fakes import FakeAnalyst, FakeMarketAnalyst, answered, extraction, improvement, prefilled
 
 BACKGROUND = (

@@ -101,10 +101,7 @@ def test_full_pipeline_problem_statement_then_market_research_with_real_model(tm
         current = wf.state["workflow"]["current_question"]
         replies = PS_REPLIES if wf.spec.name == PS.name else MR_REPLIES
         # After two clarifications on the same question, answer "I do not know". That is the designed exit.
-        if clarifications.get(current, 0) >= 2:
-            text = "I do not know."
-        else:
-            text = replies.get(current, "I do not know.")
+        text = "I do not know." if clarifications.get(current, 0) >= 2 else replies.get(current, "I do not know.")
         result = pipe.submit(text)
         if wf.state["workflow"]["current_question"] == current and result.awaiting_input:
             clarifications[current] = clarifications.get(current, 0) + 1

@@ -18,18 +18,17 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
-from .spec import ArtifactSpec
+from .errors import StateError
+from .spec import ArtifactSpec, State
 
 PENDING, ANSWERED, UNKNOWN = "pending", "answered", "unknown"
 IN_PROGRESS, DONE = "in_progress", "done"
 UNKNOWN_ANSWER = "Unknown"
 RESUME_AT_START = "extract_problem_context"
-
-State = dict[str, Any]
 
 
 def new_state(spec: ArtifactSpec) -> State:
@@ -51,7 +50,8 @@ def new_state(spec: ArtifactSpec) -> State:
 def question_entry(state: State, qid: str) -> dict[str, Any]:
     for entry in state["questions"]:
         if entry["id"] == qid:
-            return entry
+            found: State = entry
+            return found
     raise KeyError(f"unknown question id: {qid}")
 
 
@@ -76,23 +76,45 @@ def answer_summary(state: State) -> list[dict[str, Any]]:
     ]
 
 
-def save_state(path: Path, state: Any) -> None:
-    """Write state atomically so an interrupted save cannot leave half-written JSON."""
+def write_text_atomic(path: Path, text: str, mode: int = 0o666) -> None:
+    """Replace the file in one step, so an interrupted write cannot leave it half-written.
+    `mode` is the permission of the new file, before the umask is applied."""
+    path = path.resolve()  # write through a symlink instead of replacing it
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=".json")
+    tmp = path.with_name(f".tmp-{uuid4().hex}{path.suffix}")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(state, fh, indent=2, ensure_ascii=False)
-            fh.write("\n")
-        os.replace(tmp, path)
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), "w", encoding="utf-8") as fh:
+            fh.write(text)
+        tmp.replace(path)
     except BaseException:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+        tmp.unlink(missing_ok=True)
         raise
 
 
-def load_state(path: Path) -> Any:
-    """Load JSON written by save_state (a state dict, or a list of them for undo history). None if absent."""
+def save_state(path: Path, state: State | list[State]) -> None:
+    """Save progress, readable by the owner only: it holds everything the user typed."""
+    write_text_atomic(path, json.dumps(state, indent=2, ensure_ascii=False) + "\n", mode=0o600)
+
+
+def _load(path: Path, expected: type) -> Any:  # noqa: ANN401  (JSON; the callers narrow it)
     if not path.is_file():
         return None
-    return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise StateError(f"Cannot read saved progress in {path}: {exc}. Repair the file, or move it away.") from exc
+    if not isinstance(data, expected):
+        raise StateError(f"Saved progress in {path} has an unexpected shape. Repair the file, or move it away.")
+    return data
+
+
+def load_state(path: Path) -> State | None:
+    """Load an artifact's saved state. None if there is none; StateError if it cannot be read."""
+    state: State | None = _load(path, dict)
+    return state
+
+
+def load_history(path: Path) -> list[State]:
+    """Load the undo history, oldest first. Empty if there is none."""
+    history: list[State] | None = _load(path, list)
+    return history or []

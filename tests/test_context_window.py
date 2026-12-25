@@ -4,12 +4,14 @@ import pytest
 
 from ideation_agent.__main__ import _parse_args
 from ideation_agent.artifacts.problem_statement.spec import SPEC
-from ideation_agent.core.agent import DEFAULT_NUM_CTX, AnalystError, Decision, StrandsArtifactAgent
+from ideation_agent.core.agent import DEFAULT_NUM_CTX, StrandsArtifactAgent
+from ideation_agent.core.analyst import Decision
+from ideation_agent.core.errors import AnalystError
 
 
 def test_every_call_asks_ollama_for_the_configured_window():
-    assert SPEC.make_analyst()._model.config["options"] == {"num_ctx": DEFAULT_NUM_CTX}
-    assert SPEC.make_analyst(num_ctx=32768)._model.config["options"] == {"num_ctx": 32768}
+    assert StrandsArtifactAgent(SPEC)._model.config["options"] == {"num_ctx": DEFAULT_NUM_CTX}
+    assert StrandsArtifactAgent(SPEC, num_ctx=32768)._model.config["options"] == {"num_ctx": 32768}
 
 
 def test_cli_flag_and_environment_set_the_window(monkeypatch):

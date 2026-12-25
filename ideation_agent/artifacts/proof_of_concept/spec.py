@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ...core.spec import ArtifactSpec, QuestionSpec
+from ...core.spec import ArtifactSpec, QuestionSpec, State
 
 AssumptionStatus = Literal[
     "Proposed",
@@ -160,14 +160,14 @@ def _lines(items: list[str] | None, fallback: str = "TBD") -> list[str]:
     return [f"- {item}" for item in values] if values else [f"- {fallback}"]
 
 
-def render_preview(state: dict) -> str:
+def render_preview(state: State) -> str:
     draft = state.get("draft") or {}
     return (
         draft.get("executive_summary") or "TBD. The PoC objectives and experiments are awaiting sufficient evidence."
     ).strip()
 
 
-def render_artifact(state: dict) -> str:
+def render_artifact(state: State) -> str:
     draft = state.get("draft")
     if not draft:
         raise ValueError("cannot render proof-of-concept.md: no draft yet")

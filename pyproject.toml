@@ -51,6 +51,7 @@ ignore = [
 max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
+"ideation_agent/artifacts/*/spec.py" = ["E501"]  # prompts and questions are sent as written
 "tests/*" = ["ANN", "S", "E501", "RUF005", "RUF012"]
 
 [tool.mypy]

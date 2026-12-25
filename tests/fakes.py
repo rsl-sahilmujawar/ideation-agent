@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from ideation_agent.artifacts.business_goals.spec import BusinessGoalItem, BusinessGoalsDraft
-from ideation_agent.artifacts.risk_assessment.spec import RiskAssessmentDraft, RiskItem
+from ideation_agent.artifacts.feasibility_study.spec import DimensionFinding, FeasibilityDraft
+from ideation_agent.artifacts.market_research.spec import MarketDraft
+from ideation_agent.artifacts.problem_statement.spec import ProblemDraft
 from ideation_agent.artifacts.product_vision.spec import ProductVisionDraft
 from ideation_agent.artifacts.proof_of_concept.spec import PoCAssumption, PoCExperiment, ProofOfConceptDraft
-from ideation_agent.artifacts.market_research.spec import MarketDraft
-from ideation_agent.artifacts.feasibility_study.spec import FeasibilityDraft, DimensionFinding
-from ideation_agent.artifacts.problem_statement.spec import ProblemDraft
-from ideation_agent.core.agent import (
+from ideation_agent.artifacts.risk_assessment.spec import RiskAssessmentDraft, RiskItem
+from ideation_agent.core.analyst import (
     Decision,
     ExtractionResult,
     ImprovementInterpretation,

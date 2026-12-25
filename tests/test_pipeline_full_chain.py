@@ -1,6 +1,7 @@
 """End-to-end chain: every stage in STAGES starts automatically when the previous one is written."""
 
 from ideation_agent.artifacts import STAGES
+from ideation_agent.background import full_text
 from ideation_agent.pipeline import Pipeline
 from tests.fakes import (
     FakeAnalyst,
@@ -71,6 +72,6 @@ def test_each_stage_after_the_first_receives_earlier_approved_artifacts(tmp_path
 
     assert result.status == "done"
     # The last stage is given the approved text of every earlier stage.
-    background = pipe._background(len(STAGES) - 1)
+    background = full_text(pipe.layout, STAGES[:-1])
     for spec in STAGES[:-1]:
         assert f"### {spec.title}" in background

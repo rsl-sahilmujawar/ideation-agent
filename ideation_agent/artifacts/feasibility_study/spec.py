@@ -6,8 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ...core import state as st
-from ...core.spec import ArtifactSpec, QuestionSpec
+from ...core.spec import ArtifactSpec, QuestionSpec, State
 
 ASSESSMENT = Literal[
     "Feasible",
@@ -126,22 +125,12 @@ class FeasibilityDraft(BaseModel):
     conditions: list[str] = Field(default_factory=list)
 
 
-def _answer(state: dict, qid: str) -> str | None:
-    entry = st.question_entry(state, qid)
-    if entry["status"] != st.ANSWERED:
-        return None
-    text = " ".join((entry["answer"] or "").split())
-    if text.lower() in ("unknown", "not known", "not sure", "i don't know", "i do not know", "tbd", "n/a"):
-        return None
-    return text or None
-
-
 def _list(items: list[str] | None) -> str:
     values = [item for item in (items or []) if item and item.strip()]
     return ", ".join(values) if values else "TBD"
 
 
-def _dimension_section(title: str, finding: dict) -> list[str]:
+def _dimension_section(title: str, finding: State) -> list[str]:
     return [
         f"## {title}",
         "",
@@ -157,14 +146,14 @@ def _dimension_section(title: str, finding: dict) -> list[str]:
     ]
 
 
-def render_preview(state: dict) -> str:
+def render_preview(state: State) -> str:
     draft = state.get("draft") or {}
     return (
         draft.get("executive_summary") or "TBD. The feasibility assessment is awaiting sufficient evidence."
     ).strip()
 
 
-def render_artifact(state: dict) -> str:
+def render_artifact(state: State) -> str:
     draft = state.get("draft")
     if not draft:
         raise ValueError("cannot render feasibility-study.md: no draft yet")
@@ -245,10 +234,7 @@ def render_artifact(state: dict) -> str:
     )
     if not risk_lines:
         lines.insert(lines.index("## 10. Dependencies and Constraints"), "- TBD")
-    if not dependency_lines:
-        pass
     if not open_lines:
-        lines = [line for line in lines]
         marker = "## 12. Open Questions and Information Gaps"
         idx = lines.index(marker)
         lines.insert(idx + 2, "- None identified")

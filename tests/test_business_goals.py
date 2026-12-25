@@ -6,12 +6,11 @@ from ideation_agent.artifacts.business_goals.spec import (
     QUESTION_BANK,
     SPEC,
     BusinessGoalItem,
-    BusinessGoalsDraft,
     render_artifact,
     render_body,
 )
 from ideation_agent.core import state as st
-from ideation_agent.core.agent import ImprovementInterpretation
+from ideation_agent.core.analyst import ImprovementInterpretation
 from ideation_agent.core.workflow import ArtifactWorkflow
 from tests.fakes import FakeBusinessGoalsAnalyst, answered, extraction, improvement
 

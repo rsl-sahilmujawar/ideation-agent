@@ -4,12 +4,10 @@ import json
 
 from ideation_agent.artifacts.market_research.spec import SPEC as MR
 from ideation_agent.artifacts.problem_statement.spec import SPEC as PS
-from ideation_agent.artifacts.product_vision.spec import SPEC as PV
 from ideation_agent.pipeline import Pipeline
 from tests.fakes import (
     FakeAnalyst,
     FakeMarketAnalyst,
-    FakeProductVisionAnalyst,
     answered,
     extraction,
     improvement,

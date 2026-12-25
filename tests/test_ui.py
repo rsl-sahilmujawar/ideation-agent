@@ -2,7 +2,8 @@
 
 import io
 
-from ideation_agent.ui import Terminal, is_notice
+from ideation_agent.core.messages import ErrorNotice, Notice
+from ideation_agent.ui import DIM, YELLOW, Terminal
 
 
 def _term(color=False):
@@ -18,13 +19,12 @@ def test_agent_message_has_label_and_indented_continuation_lines():
     assert any(line.startswith(" " * 9) and "second line" in line for line in lines)
 
 
-def test_notices_are_not_mistaken_for_agent_questions():
-    assert is_notice("Problem Statement approved. Written to /x/ideation/problem-statement.md")
-    assert is_notice("All stages are complete. Artifacts are in /x/ideation")
-    assert is_notice("Not written. The existing file was kept and the workflow is still open.")
-    assert is_notice("Progress saved. Run again with the same --project to resume.")
-    assert not is_notice("What problem are you trying to solve?")
-    assert not is_notice("Statement v1 covering 9 answers")
+def test_error_notice_is_yellow_and_other_notices_are_dim():
+    term, buf = _term(color=True)
+    term.notice(ErrorNotice("Model error: x"))
+    term.notice(Notice("Progress saved."))
+    assert f"{YELLOW}· Model error: x" in buf.getvalue()
+    assert f"{DIM}· Progress saved." in buf.getvalue()
 
 
 def test_notice_is_marked_with_a_dot():

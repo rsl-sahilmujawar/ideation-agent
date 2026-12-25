@@ -4,12 +4,10 @@ import json
 
 import pytest
 
+from ideation_agent.artifacts.problem_statement.spec import APPROVAL_QUESTION, QUESTION_BANK, QUESTION_IDS, SPEC
 from ideation_agent.core import state as st
-from ideation_agent.artifacts.problem_statement.spec import QUESTION_BANK, QUESTION_IDS
-from ideation_agent.artifacts.problem_statement.spec import APPROVAL_QUESTION, SPEC
 from ideation_agent.core.workflow import ArtifactWorkflow
 from tests.fakes import FakeAnalyst, ambiguous, answered, extraction, improvement, unknown
-
 
 # The scripted extractions below may only claim what the user's description says (see core/grounding.py).
 DESCRIPTION = "Parking chaos hits students daily, sometimes weekly."
@@ -281,7 +279,7 @@ def test_unknown_and_answered_mix_still_reaches_refinement(tmp_path):
 
 
 def test_rejection_asks_for_details_and_returns_to_refinement(tmp_path):
-    from ideation_agent.core.agent import ImprovementInterpretation
+    from ideation_agent.core.analyst import ImprovementInterpretation
 
     # Reject with no details -> no_details; the details reply -> clear update.
     analyst = fully_answered_analyst(
@@ -312,7 +310,6 @@ def test_rejection_asks_for_details_and_returns_to_refinement(tmp_path):
 
 
 def test_improvement_updates_affected_answers_and_preserves_the_rest(tmp_path):
-    from ideation_agent.core.agent import ImprovementInterpretation
 
     analyst = fully_answered_analyst(
         decisions=["improve"],
@@ -337,7 +334,7 @@ def test_improvement_updates_affected_answers_and_preserves_the_rest(tmp_path):
 
 
 def test_ambiguous_improvement_asks_one_clarification_before_applying(tmp_path):
-    from ideation_agent.core.agent import ImprovementInterpretation
+    from ideation_agent.core.analyst import ImprovementInterpretation
 
     analyst = fully_answered_analyst(
         decisions=["improve"],
@@ -406,14 +403,11 @@ def test_no_artifact_without_explicit_approval(tmp_path):
 
 
 def test_generate_node_refuses_to_run_unapproved(tmp_path):
-    from ideation_agent.core.workflow import generate_artifact
-    from ideation_agent.core.graph import Turn
+    from ideation_agent.core.nodes import ArtifactTurn, generate_artifact
 
     s = st.new_state(SPEC)
     s["detail"] = "x"
-    turn = Turn(state=s, analyst=None)
-    turn.context["spec"] = SPEC
-    turn.context["output_path"] = tmp_path / "out.md"
+    turn = ArtifactTurn(state=s, analyst=None, spec=SPEC, output_path=tmp_path / "out.md")
     with pytest.raises(RuntimeError):
         generate_artifact(turn)
 
@@ -521,18 +515,18 @@ def test_state_save_is_atomic_and_round_trips(tmp_path):
 
 
 def test_graph_rejects_unknown_route_and_detects_loops():
-    from ideation_agent.core.graph import StateGraph, Turn, MAX_STEPS
+    from ideation_agent.core.graph import MAX_STEPS, StateGraph, Turn
 
     g = StateGraph()
     g.add_node("a", lambda turn: "missing")
     with pytest.raises(KeyError):
-        g.run(Turn(state={}, analyst=None), "a")
+        g.run(Turn(state={}), "a")
 
     g2 = StateGraph()
     g2.add_node("a", lambda turn: "b")
     g2.add_node("b", lambda turn: "a")
     with pytest.raises(RuntimeError):
-        g2.run(Turn(state={}, analyst=None), "a")
+        g2.run(Turn(state={}), "a")
     assert MAX_STEPS > 0
 
 

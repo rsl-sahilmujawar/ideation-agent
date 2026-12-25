@@ -5,12 +5,11 @@ import pytest
 from ideation_agent.artifacts.product_vision.spec import (
     QUESTION_BANK,
     SPEC,
-    ProductVisionDraft,
     render_artifact,
     render_body,
 )
 from ideation_agent.core import state as st
-from ideation_agent.core.agent import ImprovementInterpretation
+from ideation_agent.core.analyst import ImprovementInterpretation
 from ideation_agent.core.workflow import ArtifactWorkflow
 from tests.fakes import FakeProductVisionAnalyst, answered, extraction, improvement
 

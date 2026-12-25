@@ -5,7 +5,6 @@ import pytest
 from ideation_agent.artifacts.risk_assessment.spec import (
     QUESTION_BANK,
     SPEC,
-    RiskAssessmentDraft,
     RiskItem,
     rating,
     render_artifact,
