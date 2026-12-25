@@ -6,7 +6,10 @@ from ideation_agent.pipeline import Pipeline
 from tests.fakes import (
     FakeAnalyst,
     FakeBusinessGoalsAnalyst,
+    FakeCodingStandardsAnalyst,
     FakeFeasibilityAnalyst,
+    FakeHighLevelDesignAnalyst,
+    FakeLowLevelDesignAnalyst,
     FakeMarketAnalyst,
     FakePoCAnalyst,
     FakeProductVisionAnalyst,
@@ -22,6 +25,9 @@ ANALYST_BY_STAGE = {
     "feasibility-study": FakeFeasibilityAnalyst,
     "risk-assessment": FakeRiskAssessmentAnalyst,
     "proof-of-concept": FakePoCAnalyst,
+    "high-level-design": FakeHighLevelDesignAnalyst,
+    "low-level-design": FakeLowLevelDesignAnalyst,
+    "coding-standards": FakeCodingStandardsAnalyst,
 }
 
 

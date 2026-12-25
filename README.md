@@ -4,9 +4,11 @@ A single entry point that runs the ideation pipeline for a project. Each artifac
 the agent asks one question at a time, drafts the artifact, and writes it only after the user approves.
 Artifacts run in order. The next one starts automatically when the previous one is approved and written.
 
-Inception flow, in the order the pipeline runs it. Each stage writes one file to `ideation/`:
+The stages, in the order the pipeline runs them. Each one writes one file to `ideation/`.
 
-**Problem Statement** → **Market Research** → **Business Goals** → **Product Vision** → **Feasibility Study** → **Risk Assessment** → **Proof of Concept**
+Ideation: **Problem Statement** → **Market Research** → **Business Goals** → **Product Vision** → **Feasibility Study** → **Risk Assessment** → **Proof of Concept**
+
+Design: **High-Level Design** → **Low-Level Design** → **Coding Standards**
 
 ```
 ideation/
@@ -16,7 +18,10 @@ ideation/
 ├── product-vision.md
 ├── feasibility-study.md
 ├── risk-assessment.md
-└── proof-of-concept.md
+├── proof-of-concept.md
+├── high-level-design.md
+├── low-level-design.md
+└── coding-standards.md
 ```
 
 The order is defined by `STAGES` in `ideation_agent/artifacts/__init__.py`.
@@ -138,8 +143,9 @@ Rules the engine enforces, whatever the model returns:
 
 - Each model call is tried up to three times, waiting 1s and then 2s between tries. A model that is not
   pulled is reported at once, without retries.
+- A draft without its core content, such as a risk assessment with no risks, counts as a failed turn.
 - If every try fails, the turn is undone: the saved state is not changed, the agent shows a `Model error:`
-  notice with the cause (Ollama not reachable, model not pulled, or no usable reply), and you can send the same
+  notice with the cause (Ollama not reachable, model not pulled, no usable reply, or an incomplete draft), and you can send the same
   message again.
 - While the model works, the terminal shows a spinner with the step and the elapsed time, for example
   `⠹ Drafting the Problem Statement… 12s`. It is drawn only on a terminal, not in a pipe or a log.
@@ -156,6 +162,27 @@ The renderer applies the rules, not the model:
 - The status quo comes from the user's answer, not from the model.
 - Differentiation hypotheses are stated only when the user described a differentiation. A reply such as "Not yet known" or an unknown answer yields a `[TBD]` line instead.
 - Replies that mean no answer ("not known", "not provided", "unknown", "n/a") are treated as unanswered for market size, trends, sources and the status quo.
+
+### Design stages: stated or proposed
+
+The seven ideation stages may not suggest a solution. The three design stages may propose what you left open, and
+code labels each proposal by comparing it with your words in that stage:
+
+- Tables have a **Basis** column: *Stated*, or *Proposed* if any cell in the row is not yours.
+- Other lines you did not state end in `[PROPOSED]`. Missing information is `[TBD]`.
+- The High-Level Design's component diagram is drawn in code from the component list. Its links are always labelled
+  as proposed. A dependency on a part that is
+  not described is listed as an open item.
+- In the Low-Level Design, an operation whose allowed roles you did not state is always an open item.
+- In the Coding Standards, a rule is shown as checked by a tool only if you named the tool. Otherwise it says code
+  review.
+
+The comparison is by words, not meaning. In testing, llama3.1 applied a 30-day limit given for reports to car parks
+as well, and the row still counted as stated, so read the draft before approving. In the other direction, a fair rewording can be labelled as a proposal, and something you approved in an
+earlier document counts as proposed until you state or confirm it in this one.
+
+A project that finished the ideation stages before these existed continues at High-Level Design. To stop earlier,
+type `/quit`; the documents already approved are complete.
 
 ## Prompt size and the context window
 

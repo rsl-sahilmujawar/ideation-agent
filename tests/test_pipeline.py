@@ -222,6 +222,9 @@ def test_default_pipeline_order_is_problem_market_business_goals_then_product_vi
         "feasibility-study",
         "risk-assessment",
         "proof-of-concept",
+        "high-level-design",
+        "low-level-design",
+        "coding-standards",
     ]
 
 

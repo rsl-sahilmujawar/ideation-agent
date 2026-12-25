@@ -17,7 +17,7 @@ Module contracts, data shapes and rules. Read [HLD.md](HLD.md) first.
 | `core.analyst` | Port to the model, and its result types | `ArtifactAnalyst` |
 | `core.agent` | Strands and Ollama adapter: prompts, retries, size check | `StrandsArtifactAgent` |
 | `core.grounding` | Does an answer rest on the user's words? | `is_grounded` |
-| `core.rendering` | Markdown helpers, `[TBD]` and `[UNVERIFIED]` rules | `checked_line` |
+| `core.rendering` | Markdown helpers; `[TBD]`, `[UNVERIFIED]` and `[PROPOSED]` rules | `checked_line`, `design_line`, `design_table` |
 | `core.state` | State shape, atomic files | `save_state`, `load_state` |
 | `core.layout` | Every path in a project | `ProjectLayout` |
 | `core.spec` | Definition of an artifact | `ArtifactSpec` |
@@ -151,7 +151,7 @@ source.
 
 | Error | Raised when | Result |
 |---|---|---|
-| `AnalystError` | A model call failed after every try, or the prompt is too long | Turn undone, notice shown, session goes on |
+| `AnalystError` | A model call failed after every try, the prompt is too long, or the draft lacks its core content | Turn undone, notice shown, session goes on |
 | `StateError` | A saved file is damaged | Message naming the file, exit code 1; the file is not changed |
 | Any other | A bug | Traceback |
 
@@ -163,4 +163,8 @@ source.
    `tests/test_<name>.py`.
 
 Render rules: mark missing information `[TBD]`; pass model text through `checked_line` or `checked_bullets`; compute
-in code anything that can be computed, such as a risk's rating.
+in code anything that can be computed, such as a risk's rating. Raise `ValueError` if the draft lacks what the
+document is about; the engine then undoes the turn.
+
+A design stage sets `may_propose_design=True`, and must then pass every model-written design item through
+`design_line`, `design_bullets` or `design_table`, so that proposals are labelled.

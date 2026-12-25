@@ -73,7 +73,12 @@ def describe_failure(exc: BaseException, model_id: str, host: str) -> str:
 # Rules every artifact shares. Artifact-specific rules live in the spec's system prompt.
 COMMON_RULES = (
     "Use only the user's own words as facts. Never invent facts, figures, names or sources. "
-    "Unknown answers stay unknown. Do not suggest solutions, technologies, architectures or implementation details."
+    "Unknown answers stay unknown."
+)
+NO_DESIGN_RULE = "Do not suggest solutions, technologies, architectures or implementation details."
+DESIGN_RULE = (
+    "Only when drafting the document, you may propose a design choice the answers leave open. "
+    "Never do so when reading a reply, and never present a proposal as the user's decision."
 )
 
 
@@ -161,7 +166,8 @@ class StrandsArtifactAgent:
 
     @property
     def _system_prompt(self) -> str:
-        return f"{self.spec.system_prompt}\n\n{COMMON_RULES}"
+        scope = DESIGN_RULE if self.spec.may_propose_design else NO_DESIGN_RULE
+        return f"{self.spec.system_prompt}\n\n{COMMON_RULES} {scope}"
 
     def _check_fits(self, prompt: str, output_model: type[BaseModel] | None = None) -> None:
         """Ollama cuts a prompt that is too long from the start, without an error, and the system prompt is lost.
