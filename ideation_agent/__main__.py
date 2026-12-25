@@ -28,6 +28,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+SAVED = "Progress saved. Run again with the same --project to resume."
 TITLES = {spec.name: spec.title for spec in STAGES}
 
 
@@ -61,11 +62,11 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse_args(sys.argv[1:] if argv is None else argv)
     args.project.mkdir(parents=True, exist_ok=True)
 
+    term = Terminal()
     pipeline = Pipeline(
         args.project,
-        analyst_factory=lambda stage: stage.make_analyst(model_id=args.model, host=args.host),
+        analyst_factory=lambda stage: stage.make_analyst(model_id=args.model, host=args.host, status=term.status),
     )
-    term = Terminal()
     result = pipeline.start()
     shown = _show(term, result, None)
 
@@ -73,12 +74,18 @@ def main(argv: list[str] | None = None) -> int:
         try:
             text = term.ask()
         except (EOFError, KeyboardInterrupt):
-            term.notice("Progress saved. Run again with the same --project to resume.")
+            term.notice(SAVED)
             return 0
         if text.strip() == "/quit":
-            term.notice("Progress saved. Run again with the same --project to resume.")
+            term.notice(SAVED)
             return 0
-        result = pipeline.submit(text)
+        try:
+            with term.working():
+                result = pipeline.submit(text)
+        except KeyboardInterrupt:
+            # State is saved only at the end of a turn, so the interrupted turn is simply not recorded.
+            term.notice(f"{SAVED} Your last message was not recorded.")
+            return 0
         shown = _show(term, result, shown)
     return 0
 

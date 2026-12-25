@@ -7,11 +7,12 @@ Persistence and resume live in `ArtifactWorkflow`.
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import state as st
-from .agent import ArtifactAnalyst
+from .agent import AnalystError, ArtifactAnalyst
 from .graph import END, PAUSE, StateGraph, Turn
 from .spec import ArtifactSpec
 
@@ -28,6 +29,7 @@ NODE_GENERATE = "generate_artifact"
 NODE_COMPLETE = "complete_workflow"
 
 IMPROVE_PROMPT = "What would you like changed? Describe what is missing or incorrect."
+MODEL_ERROR_PREFIX = "Model error:"
 
 
 # ---------------------------------------------------------------- helpers
@@ -302,7 +304,17 @@ class ArtifactWorkflow:
             output_path=self.output_path,
             background=self.background,
         )
-        outcome = self.graph.run(turn, start)
+        # Nodes change state in place. Keep a copy so a failed model call leaves no half-applied turn.
+        snapshot = copy.deepcopy(self.state)
+        try:
+            outcome = self.graph.run(turn, start)
+        except AnalystError as exc:
+            self.state = snapshot
+            message = (
+                f"{MODEL_ERROR_PREFIX} {exc}\n"
+                "Your last message was not used. Send it again to retry, or type /quit to stop (progress is kept)."
+            )
+            return self._result([message], paused=True)
         self.state = turn.state
         if outcome == END and self.state["status"] != st.DONE:
             # A cancelled overwrite leaves the artifact open at the approval point.

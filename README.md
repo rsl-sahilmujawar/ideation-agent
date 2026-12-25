@@ -103,6 +103,17 @@ Rules the engine enforces, whatever the model returns:
 - **Overwrite:** an existing artifact file is replaced only after the user replies `overwrite`.
 - **Approval:** `generate_artifact` refuses to run unless the user approved.
 
+### Model errors and progress
+
+- Each model call is tried up to three times, waiting 1s and then 2s between tries. A model that is not
+  pulled is reported at once, without retries.
+- If every try fails, the turn is undone: the saved state is not changed, the agent shows a `Model error:`
+  notice with the cause (Ollama not reachable, model not pulled, or no usable reply), and you can send the same
+  message again.
+- While the model works, the terminal shows a spinner with the step and the elapsed time, for example
+  `⠹ Drafting the Problem Statement… 12s`. It is drawn only on a terminal, not in a pipe or a log.
+- Ctrl-C during a model call exits cleanly. The interrupted turn is not recorded.
+
 ### Market Research guard
 
 The renderer applies the rules, not the model:
