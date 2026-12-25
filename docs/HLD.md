@@ -4,8 +4,8 @@ What the system is, its parts, and why it is built this way. [LLD.md](LLD.md) ha
 
 ## 1. Purpose and scope
 
-The ideation agent interviews one user in a terminal and writes a project's ideation documents, one at a time. Each
-document ("artifact") is written only after the user approves its draft.
+The ideation agent interviews one user in a terminal and writes a project's ideation and design documents, one at a
+time. Each document ("artifact") is written only after the user approves its draft.
 
 **In scope:** a single-user command-line program, a fixed order of artifacts, a local model, files on disk.
 
@@ -18,7 +18,7 @@ In order of priority. When two conflict, the higher one wins.
 
 | # | Goal | How the design meets it |
 |---|---|---|
-| 1 | **No invented facts** in an artifact | Code, not the model, decides what is stored; answers must be grounded in the user's words; unsupported numbers are marked `[UNVERIFIED]` |
+| 1 | **No invented facts** in an artifact | Code, not the model, decides what is stored; answers must be grounded in the user's words; unsupported numbers are marked `[UNVERIFIED]`, and design the user did not state is marked `[PROPOSED]` |
 | 2 | **No lost work** | State is saved after every turn, in one step; a failed turn is undone; an existing file is replaced only on `overwrite` |
 | 3 | **Works with a small local model** | One narrow, structured question per model call; prompt size checked before sending; retries |
 | 4 | **Easy to add an artifact** | An artifact is data (`ArtifactSpec`); the engine does not change |
@@ -120,4 +120,5 @@ The current stage is worked out from these files, so no separate pipeline state 
 | Local model through Ollama | Hosted model | Ideas stay on the machine; no key or cost to start |
 | JSON files | SQLite | One user, small data, readable and easy to repair |
 | Deprecated `Agent.structured_output` | `structured_output_model` on the call | The replacement gave no output with llama3.1 in testing |
+| Design stages may propose, with labels | Record only what the user says | A design of the user's words alone is too thin to use; labels keep the author clear |
 | Routing in code | Let the model choose | Small models route unreliably; rules can be tested |

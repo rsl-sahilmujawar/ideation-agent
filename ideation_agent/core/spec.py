@@ -38,6 +38,9 @@ class ArtifactSpec:
     # Whether pending questions may be pre-filled from earlier approved artifacts, for the user to confirm.
     # Off for a stage whose rules forbid using that background as a source of facts.
     prefill_from_background: bool = True
+    # Whether a draft may propose design choices the user left open. The renderer must label them as proposals.
+    # Off for the ideation stages, which describe the problem and never the solution.
+    may_propose_design: bool = False
 
     @property
     def filename(self) -> str:

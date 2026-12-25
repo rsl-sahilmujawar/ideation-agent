@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import state as st
 from .analyst import ArtifactAnalyst, QuestionAnswer
+from .errors import AnalystError
 from .graph import END, StateGraph, Turn
 from .grounding import is_grounded, is_non_answer
 from .messages import Notice
@@ -311,7 +312,10 @@ def process_user_response(turn: ArtifactTurn) -> str:
 def refine_problem_statement(turn: ArtifactTurn) -> str:
     draft = turn.analyst.refine(st.answer_summary(turn.state), turn.background)
     turn.state["draft"] = draft.model_dump()
-    turn.state["detail"] = turn.spec.render_preview(turn.state).strip()
+    try:
+        turn.state["detail"] = turn.spec.render_preview(turn.state).strip()
+    except ValueError as exc:  # the draft lacks what the document is about, such as a risk register with no risks
+        raise AnalystError(f"The draft was incomplete ({exc}).") from exc
     turn.state["workflow"]["approved"] = False
     return NODE_APPROVAL
 

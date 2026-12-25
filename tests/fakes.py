@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from ideation_agent.artifacts.business_goals.spec import BusinessGoalItem, BusinessGoalsDraft
+from ideation_agent.artifacts.coding_standards.spec import CodingRule, CodingStandardsDraft
 from ideation_agent.artifacts.feasibility_study.spec import DimensionFinding, FeasibilityDraft
+from ideation_agent.artifacts.high_level_design.spec import Component, HighLevelDesignDraft
+from ideation_agent.artifacts.low_level_design.spec import LowLevelDesignDraft, Module
 from ideation_agent.artifacts.market_research.spec import MarketDraft
 from ideation_agent.artifacts.problem_statement.spec import ProblemDraft
 from ideation_agent.artifacts.product_vision.spec import ProductVisionDraft
@@ -268,3 +271,30 @@ class FakeRiskAssessmentAnalyst(FakeAnalyst):
         self.refine_calls += 1
         self.backgrounds.append(background)
         return self.draft
+
+
+class _FixedDraftAnalyst(FakeAnalyst):
+    """Scripted analyst whose refine returns `draft`, or the class's default."""
+
+    default_draft = None
+
+    def __init__(self, *args, draft=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.draft = draft or self.default_draft
+
+    def refine(self, questions, background=None):
+        self.refine_calls += 1
+        self.backgrounds.append(background)
+        return self.draft
+
+
+class FakeHighLevelDesignAnalyst(_FixedDraftAnalyst):
+    default_draft = HighLevelDesignDraft(components=[Component(name="Parking API")])
+
+
+class FakeLowLevelDesignAnalyst(_FixedDraftAnalyst):
+    default_draft = LowLevelDesignDraft(modules=[Module(name="Reports")])
+
+
+class FakeCodingStandardsAnalyst(_FixedDraftAnalyst):
+    default_draft = CodingStandardsDraft(rules=[CodingRule(area="Testing", rule="Test every business rule.")])
