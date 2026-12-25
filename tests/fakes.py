@@ -13,6 +13,8 @@ from ideation_agent.core.agent import (
     Decision,
     ExtractionResult,
     ImprovementInterpretation,
+    PrefillAnswer,
+    PrefillResult,
     QuestionAnswer,
     ResponseInterpretation,
 )
@@ -38,6 +40,11 @@ def extraction(pairs: list[tuple[str, str]]) -> ExtractionResult:
     return ExtractionResult(answers=[QuestionAnswer(question_id=q, answer=a) for q, a in pairs])
 
 
+def prefilled(items: list[tuple[str, str, str]]) -> PrefillResult:
+    """(question_id, answer, quote) triples."""
+    return PrefillResult(answers=[PrefillAnswer(question_id=q, answer=a, quote=x) for q, a, x in items])
+
+
 def improvement(updates: list[tuple[str, str]]) -> ImprovementInterpretation:
     return ImprovementInterpretation(
         status="clear", updates=[QuestionAnswer(question_id=q, answer=a) for q, a in updates]
@@ -47,8 +54,10 @@ def improvement(updates: list[tuple[str, str]]) -> ImprovementInterpretation:
 class FakeAnalyst:
     """Scripted analyst for the Problem Statement spec. Replies are consumed in order."""
 
-    def __init__(self, extractions=None, responses=None, decisions=None, improvements=None):
+    def __init__(self, extractions=None, responses=None, decisions=None, improvements=None, prefills=None):
         self.extractions = list(extractions or [])
+        self.prefills = list(prefills or [])
+        self.prefill_calls: list[list[str]] = []  # pending question IDs sent to prefill
         self.responses = list(responses or [])
         self.decisions = list(decisions or [])
         self.improvements = list(improvements or [])
@@ -59,6 +68,10 @@ class FakeAnalyst:
     def extract_context(self, description, questions, background=None):
         self.backgrounds.append(background)
         return self.extractions.pop(0) if self.extractions else ExtractionResult()
+
+    def prefill(self, questions, background):
+        self.prefill_calls.append([q["id"] for q in questions])
+        return self.prefills.pop(0) if self.prefills else PrefillResult()
 
     def interpret_response(self, question, user_text, questions, background=None):
         self.asked_questions.append(question["id"])

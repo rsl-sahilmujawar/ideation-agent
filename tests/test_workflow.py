@@ -505,10 +505,11 @@ def test_graph_rejects_unknown_route_and_detects_loops():
     assert MAX_STEPS > 0
 
 
-def test_build_graph_registers_all_eleven_spec_nodes():
+def test_build_graph_registers_the_eleven_spec_nodes_and_the_two_prefill_nodes():
     from ideation_agent.core.workflow import build_graph
 
     assert set(build_graph().nodes) == {
+        "prefill_from_background", "confirm_prefilled_answers",
         "initialize_artifact", "extract_problem_context", "update_question_answers",
         "check_question_completeness", "ask_next_question", "process_user_response",
         "refine_problem_statement", "request_approval", "process_improvements",
