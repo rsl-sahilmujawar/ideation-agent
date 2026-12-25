@@ -30,10 +30,14 @@ QUESTION_BANK: tuple[QuestionSpec, ...] = (
     QuestionSpec("vision-users", "Who will the product mainly serve?"),
     QuestionSpec("vision-value", "What lasting value should those users get from it?"),
     QuestionSpec("vision-differentiator", "What should make it different from what people use today?"),
-    QuestionSpec("vision-success", "What would success look like in two to three years? Include numbers only if you know them."),
+    QuestionSpec(
+        "vision-success", "What would success look like in two to three years? Include numbers only if you know them."
+    ),
     QuestionSpec("vision-principles", "Which principles should guide decisions about the product?"),
     QuestionSpec("vision-boundaries", "What should the product explicitly not try to do?"),
-    QuestionSpec("vision-constraints", "What constraints must it respect, such as budget, timing, regulation or policy?"),
+    QuestionSpec(
+        "vision-constraints", "What constraints must it respect, such as budget, timing, regulation or policy?"
+    ),
 )
 
 SYSTEM_PROMPT = """\
@@ -63,7 +67,9 @@ REFINE_INSTRUCTIONS = (
     "implementation detail."
 )
 
-APPROVAL_QUESTION = "Does this product vision describe what you want the product to be, or would you like to change anything?"
+APPROVAL_QUESTION = (
+    "Does this product vision describe what you want the product to be, or would you like to change anything?"
+)
 
 
 class ProductVisionDraft(BaseModel):
@@ -78,6 +84,7 @@ class ProductVisionDraft(BaseModel):
 
 
 # ---------------------------------------------------------------- rendering
+
 
 def _flat(text: str | None) -> str:
     return " ".join((text or "").split())
@@ -142,7 +149,9 @@ def render_body(state: dict) -> str:
         "",
         "## Success Measures",
         "",
-        *_items(draft.get("success_measures") or [], user_input, f"{TBD} No success measures were provided by the user."),
+        *_items(
+            draft.get("success_measures") or [], user_input, f"{TBD} No success measures were provided by the user."
+        ),
         "",
         "## Guiding Principles",
         "",

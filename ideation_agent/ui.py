@@ -35,7 +35,14 @@ SPINNER_INTERVAL = 0.1
 MODEL_ERROR_PREFIX = "Model error:"  # kept in step with core.workflow.MODEL_ERROR_PREFIX
 # Output of session commands (/help, /status, /skip, /back, /redo), kept in step with core.workflow and pipeline.
 COMMAND_PREFIXES = (
-    "Commands:", "Stages:", "Skipped:", "Nothing to", "Undone.", "Reopened", "Unknown command", "Which stage?",
+    "Commands:",
+    "Stages:",
+    "Skipped:",
+    "Nothing to",
+    "Undone.",
+    "Reopened",
+    "Unknown command",
+    "Which stage?",
 )
 
 AGENT_LABEL = "Agent"
@@ -45,7 +52,9 @@ YOU_LABEL = "You"
 def is_notice(text: str) -> bool:
     """Notices from the tool itself, not questions or drafts from the agent."""
     return (
-        text.startswith(("All stages are complete", "Not written.", "Progress saved", MODEL_ERROR_PREFIX) + COMMAND_PREFIXES)
+        text.startswith(
+            ("All stages are complete", "Not written.", "Progress saved", MODEL_ERROR_PREFIX) + COMMAND_PREFIXES
+        )
         or " approved. Written to " in text
         or text.endswith("is already approved and written.")
     )

@@ -43,7 +43,9 @@ class ArtifactSpec:
     def filename(self) -> str:
         return f"{self.name}.md"
 
-    def make_analyst(self, model_id: str | None = None, host: str | None = None, status=None, num_ctx: int | None = None):
+    def make_analyst(
+        self, model_id: str | None = None, host: str | None = None, status=None, num_ctx: int | None = None
+    ):
         """The language-model agent for this artifact. Imported lazily so the spec stays light to import.
         `status`, if given, is called with a short label (e.g. "Drafting the Problem Statement") before each model call."""
         from .agent import DEFAULT_HOST, DEFAULT_MODEL, DEFAULT_NUM_CTX, StrandsArtifactAgent

@@ -16,7 +16,9 @@ QUESTION_BANK: tuple[QuestionSpec, ...] = (
     QuestionSpec("affected-users", "Who experiences this problem?"),
     QuestionSpec("user-pain-points", "What difficulties or challenges do users face because of this problem?"),
     QuestionSpec("frequency", "How frequently does this problem occur?"),
-    QuestionSpec("business-impact", "How does this problem affect users, business operations, or organizational goals?"),
+    QuestionSpec(
+        "business-impact", "How does this problem affect users, business operations, or organizational goals?"
+    ),
     QuestionSpec("existing-practices", "How is this problem currently handled or addressed?"),
     QuestionSpec("existing-limitations", "What limitations or challenges exist in the current approach?"),
     QuestionSpec("consequences", "What happens if this problem remains unresolved?"),

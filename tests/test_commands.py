@@ -144,7 +144,10 @@ def test_back_undoes_the_last_answer_and_asks_it_again(tmp_path):
     assert entry(pipe.current.state, "problem-context")["status"] == "answered"
 
     result = pipe.submit("/back")
-    assert result.messages == ["Undone. Back to the previous step.", "In what situation or circumstances does this problem occur?"]
+    assert result.messages == [
+        "Undone. Back to the previous step.",
+        "In what situation or circumstances does this problem occur?",
+    ]
     assert is_notice(result.messages[0]) and not is_notice(result.messages[1])
     assert entry(pipe.current.state, "problem-context")["status"] == "pending"
     saved = json.loads((tmp_path / ".state" / "problem-statement.json").read_text())

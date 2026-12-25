@@ -100,9 +100,7 @@ class Pipeline:
 
     def _open(self, index: int):
         stage = self.stages[index]
-        return stage.open(
-            self.project_dir, self.analyst_factory(stage), self._background(index), self._digest(index)
-        )
+        return stage.open(self.project_dir, self.analyst_factory(stage), self._background(index), self._digest(index))
 
     def _all_done_message(self) -> str:
         return f"All stages are complete. Artifacts are in {self.project_dir / 'ideation'}"
@@ -194,9 +192,7 @@ class Pipeline:
         except ValueError as exc:
             return self._notice([f"Nothing to reopen: {exc}."])
         later = [s.title for s in self.stages[index + 1 :] if self._is_done(s)]
-        note = (
-            f"{REOPENED_PREFIX} {stage.title}. Its file is replaced only after you approve and reply 'overwrite'."
-        )
+        note = f"{REOPENED_PREFIX} {stage.title}. Its file is replaced only after you approve and reply 'overwrite'."
         if later:
             note += f"\nApproved later stages were written from the old version: {', '.join(later)}. Use /redo on them if they need to change."
         self.index, self.current = index, workflow
@@ -220,8 +216,11 @@ class Pipeline:
         questions = state["questions"]
         answered = sum(q["status"] == st.ANSWERED for q in questions)
         unknown = sum(q["status"] == st.UNKNOWN for q in questions)
-        lines += ["", f"{self.stages[self.index].title}: {answered} answered, {unknown} unknown, "
-                      f"{len(questions) - answered - unknown} to go"]
+        lines += [
+            "",
+            f"{self.stages[self.index].title}: {answered} answered, {unknown} unknown, "
+            f"{len(questions) - answered - unknown} to go",
+        ]
         current = self.current.current_question
         for q in questions:
             if q["status"] == st.ANSWERED:

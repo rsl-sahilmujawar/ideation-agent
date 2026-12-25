@@ -32,25 +32,39 @@ def _draft(**kwargs) -> dict:
 
 # ---------------------------------------------------------------- the no-fabrication rules
 
+
 def test_spec_has_nine_questions_with_stable_ids():
     assert [q.id for q in QUESTION_BANK] == [
-        "market-definition", "target-users", "user-jobs", "current-alternatives", "competitors",
-        "differentiation", "market-size", "trends", "sources",
+        "market-definition",
+        "target-users",
+        "user-jobs",
+        "current-alternatives",
+        "competitors",
+        "differentiation",
+        "market-size",
+        "trends",
+        "sources",
     ]
 
 
 def test_competitor_not_named_by_user_is_marked_unverified():
-    s = _state({"current-alternatives": "Walking"}, _draft(
-        competitors=[{"name": "ParkNow", "category": "direct", "note": "an app"}],
-    ))
+    s = _state(
+        {"current-alternatives": "Walking"},
+        _draft(
+            competitors=[{"name": "ParkNow", "category": "direct", "note": "an app"}],
+        ),
+    )
     body = render_body(s)
     assert "**ParkNow** (direct): an app [UNVERIFIED]" in body
 
 
 def test_competitor_named_by_user_is_not_marked_unverified():
-    s = _state({"competitors": "ParkNow is the main app for this"}, _draft(
-        competitors=[{"name": "ParkNow", "category": "direct", "note": "an app"}],
-    ))
+    s = _state(
+        {"competitors": "ParkNow is the main app for this"},
+        _draft(
+            competitors=[{"name": "ParkNow", "category": "direct", "note": "an app"}],
+        ),
+    )
     body = render_body(s)
     line = next(line for line in body.splitlines() if "ParkNow" in line and "direct" in line)
     assert "[UNVERIFIED]" not in line
@@ -87,9 +101,12 @@ def test_sources_are_tbd_unless_the_user_listed_them():
 
 
 def test_status_quo_comes_from_the_users_answer_not_the_model():
-    s = _state({"current-alternatives": "Park on the grass"}, _draft(
-        competitors=[{"name": "Bus", "category": "do_nothing", "note": "model guess"}],
-    ))
+    s = _state(
+        {"current-alternatives": "Park on the grass"},
+        _draft(
+            competitors=[{"name": "Bus", "category": "do_nothing", "note": "model guess"}],
+        ),
+    )
     body = render_body(s)
     assert "**Do nothing (status quo)**: Park on the grass" in body
     assert "model guess" not in body
@@ -114,9 +131,14 @@ def test_render_refuses_without_a_draft():
 def test_artifact_has_title_status_and_sections():
     out = render_artifact(_state({}, _draft(definition="Campus parking.")))
     assert out.startswith("# Market Research\n\nStatus: Approved")
-    for heading in ("## Market Definition and Segments", "## Target Users and Jobs-to-be-Done",
-                    "## Competitors and Alternatives", "## Differentiation Hypotheses",
-                    "## Market Size and Trends", "## Sources"):
+    for heading in (
+        "## Market Definition and Segments",
+        "## Target Users and Jobs-to-be-Done",
+        "## Competitors and Alternatives",
+        "## Differentiation Hypotheses",
+        "## Market Size and Trends",
+        "## Sources",
+    ):
         assert heading in out
 
 
@@ -130,6 +152,7 @@ def test_pydantic_draft_round_trips_through_state():
 
 
 # ---------------------------------------------------------------- workflow through approval
+
 
 def _answer_all_market(wf: ArtifactWorkflow) -> None:
     wf.start()
@@ -175,6 +198,7 @@ def test_market_research_improvement_regenerates_before_approval(tmp_path):
 
 # ---------------------------------------------------------------- hypothesis gate and non-answers
 
+
 def test_hypothesis_is_not_stated_when_user_said_not_yet_known():
     draft = _draft(differentiation=["There is no known differentiation"])
     s = _state({"differentiation": "Not yet known."}, draft)
@@ -192,9 +216,12 @@ def test_hypothesis_is_not_stated_when_user_marked_differentiation_unknown():
 
 
 def test_hypothesis_from_user_differentiation_is_rendered():
-    s = _state({"differentiation": "Cheaper than the official car park"}, _draft(
-        differentiation=["Cheaper than the official car park"],
-    ))
+    s = _state(
+        {"differentiation": "Cheaper than the official car park"},
+        _draft(
+            differentiation=["Cheaper than the official car park"],
+        ),
+    )
     assert "- Hypothesis: Cheaper than the official car park" in render_body(s)
 
 
@@ -204,6 +231,7 @@ def test_not_known_reply_is_treated_as_no_market_size():
 
 
 # ---------------------------------------------------------------- workflow paths
+
 
 def _mr_analyst(**kwargs):
     return FakeMarketAnalyst(
@@ -254,7 +282,9 @@ def test_empty_reply_reprompts_without_changing_answers(tmp_path):
 
 
 def test_correction_overwrites_an_answered_market_question(tmp_path):
-    analyst = _mr_analyst(responses=[answered("Students", corrections=[("market-definition", "Campus parking and bikes")])])
+    analyst = _mr_analyst(
+        responses=[answered("Students", corrections=[("market-definition", "Campus parking and bikes")])]
+    )
     wf = _start(tmp_path, analyst)
     wf.submit("Students. And the market is campus parking and bikes, not just parking")
     assert st.question_entry(wf.state, "market-definition")["answer"] == "Campus parking and bikes"
@@ -336,7 +366,16 @@ def test_resume_mid_questions_keeps_answers_and_asks_the_next_one(tmp_path):
 def test_full_market_research_flow_writes_guarded_artifact(tmp_path):
     # Question order after the description: target-users, user-jobs, current-alternatives,
     # competitors, differentiation, market-size, trends, sources. The user does not know differentiation.
-    replies = ["Students", "Find parking", "Walking", "No named competitors", "Not yet known.", "Not provided", "Not provided", "None"]
+    replies = [
+        "Students",
+        "Find parking",
+        "Walking",
+        "No named competitors",
+        "Not yet known.",
+        "Not provided",
+        "Not provided",
+        "None",
+    ]
     analyst = _mr_analyst(
         responses=[answered(r) for r in replies],
         decisions=["approve"],
@@ -360,7 +399,16 @@ def test_full_market_research_flow_writes_guarded_artifact(tmp_path):
 
 def test_plain_yes_approves_without_asking_the_model(tmp_path):
     # decisions is empty: if the model were asked, the fake would raise. A plain "yes" must approve in code.
-    replies = ["Students", "Find parking", "Walking", "No named competitors", "Not yet known.", "Not provided", "Not provided", "None"]
+    replies = [
+        "Students",
+        "Find parking",
+        "Walking",
+        "No named competitors",
+        "Not yet known.",
+        "Not provided",
+        "Not provided",
+        "None",
+    ]
     analyst = _mr_analyst(responses=[answered(r) for r in replies], decisions=[])
     analyst.draft = MarketDraft(definition="Campus parking.")
     wf = _start(tmp_path, analyst)

@@ -268,4 +268,3 @@ class FakeRiskAssessmentAnalyst(FakeAnalyst):
         self.refine_calls += 1
         self.backgrounds.append(background)
         return self.draft
-

@@ -19,16 +19,24 @@ from ...core import state as st
 from ...core.spec import ArtifactSpec, QuestionSpec
 
 LEVEL = Literal["High", "Medium", "Low", "Unknown"]
-CATEGORY = Literal["Business", "Market", "Technical", "Operational", "Financial", "Legal and Regulatory", "Schedule", "Other"]
+CATEGORY = Literal[
+    "Business", "Market", "Technical", "Operational", "Financial", "Legal and Regulatory", "Schedule", "Other"
+]
 
 QUESTION_BANK: tuple[QuestionSpec, ...] = (
     QuestionSpec("risk-threats", "What could stop, delay or weaken this initiative? List each risk you are aware of."),
-    QuestionSpec("risk-likelihood", "How likely is each risk to happen: high, medium or low? Say unknown if you do not know."),
-    QuestionSpec("risk-impact", "If each risk happened, how serious would the effect be on the business, users or the schedule?"),
+    QuestionSpec(
+        "risk-likelihood", "How likely is each risk to happen: high, medium or low? Say unknown if you do not know."
+    ),
+    QuestionSpec(
+        "risk-impact", "If each risk happened, how serious would the effect be on the business, users or the schedule?"
+    ),
     QuestionSpec("risk-mitigation", "What is already being done, or could be done, to reduce each risk?"),
     QuestionSpec("risk-owner", "Who should monitor and act on each risk?"),
     QuestionSpec("risk-triggers", "What early warning signs would show that a risk is starting to happen?"),
-    QuestionSpec("risk-assumptions", "Which assumptions, if they turned out to be wrong, would create the biggest risks?"),
+    QuestionSpec(
+        "risk-assumptions", "Which assumptions, if they turned out to be wrong, would create the biggest risks?"
+    ),
 )
 
 SYSTEM_PROMPT = """\

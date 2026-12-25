@@ -61,6 +61,7 @@ MR_REPLIES = {
     "sources": "Not provided.",
 }
 
+
 def _agent_factory(spec):
     return StrandsArtifactAgent(spec, model_id=MODEL, host=HOST)
 
@@ -89,7 +90,11 @@ def test_full_pipeline_problem_statement_then_market_research_with_real_model(tm
         resume_at = wf.state["workflow"]["resume_at"]
         if resume_at == "request_approval":
             result = pipe.submit("Yes, that accurately describes it.")
-            if pipe.current is not None and pipe.current.spec.name == MR.name and pipe.current.state["workflow"]["resume_at"] == "extract_problem_context":
+            if (
+                pipe.current is not None
+                and pipe.current.spec.name == MR.name
+                and pipe.current.state["workflow"]["resume_at"] == "extract_problem_context"
+            ):
                 result = pipe.submit(MARKET_DESCRIPTION)
             continue
 

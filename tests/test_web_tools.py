@@ -13,23 +13,30 @@ def test_html_to_text_drops_scripts_and_styles():
     assert html_to_text(html) == "Market is 5 bn"
 
 
-@pytest.mark.parametrize("url, ok", [
-    ("https://example.com/report", True),
-    ("http://example.com", True),
-    ("file:///etc/passwd", False),
-    ("ftp://example.com/x", False),
-    ("https://", False),
-    ("example.com", False),
-])
+@pytest.mark.parametrize(
+    "url, ok",
+    [
+        ("https://example.com/report", True),
+        ("http://example.com", True),
+        ("file:///etc/passwd", False),
+        ("ftp://example.com/x", False),
+        ("https://", False),
+        ("example.com", False),
+    ],
+)
 def test_only_full_web_addresses_are_fetchable(url, ok):
     assert is_fetchable(url) is ok
 
 
 def test_search_results_are_formatted_as_title_description_url():
-    payload = {"web": {"results": [
-        {"title": "Parking  study", "description": "Students\nlose 30 min", "url": "https://example.com/a"},
-        {"title": "No url", "description": "skipped"},
-    ]}}
+    payload = {
+        "web": {
+            "results": [
+                {"title": "Parking  study", "description": "Students\nlose 30 min", "url": "https://example.com/a"},
+                {"title": "No url", "description": "skipped"},
+            ]
+        }
+    }
     assert format_results(payload) == "- Parking study | Students lose 30 min | https://example.com/a"
 
 
@@ -44,7 +51,9 @@ def test_search_calls_the_api_when_a_key_is_set(monkeypatch):
 
     def fake_get(url, headers):
         seen["url"], seen["headers"] = url, headers
-        return json.dumps({"web": {"results": [{"title": "A", "description": "B", "url": "https://x.test/a"}]}}).encode(), "application/json"
+        return json.dumps(
+            {"web": {"results": [{"title": "A", "description": "B", "url": "https://x.test/a"}]}}
+        ).encode(), "application/json"
 
     monkeypatch.setattr(web, "_get", fake_get)
     out = web.web_search("campus parking")
@@ -58,7 +67,14 @@ def test_fetch_refuses_non_web_addresses():
 
 
 def test_fetch_returns_text_with_its_source(monkeypatch):
-    monkeypatch.setattr(web, "_get", lambda url, headers: (b"<html><body><p>Students park 4 times a week.</p></body></html>", "text/html; charset=utf-8"))
+    monkeypatch.setattr(
+        web,
+        "_get",
+        lambda url, headers: (
+            b"<html><body><p>Students park 4 times a week.</p></body></html>",
+            "text/html; charset=utf-8",
+        ),
+    )
     out = web.web_fetch("https://example.com/report")
     assert out.startswith("Source: https://example.com/report")
     assert "Students park 4 times a week." in out

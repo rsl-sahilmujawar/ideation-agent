@@ -29,6 +29,7 @@ def artifact_path(tmp_path):
 
 # ---------------------------------------------------------------- state and initialization
 
+
 def test_new_state_has_nine_pending_questions_in_bank_order():
     s = st.new_state(SPEC)
     assert s["name"] == "problem-statement"
@@ -62,13 +63,18 @@ def test_set_answer_rejects_invalid_status():
 
 # ---------------------------------------------------------------- initial input and sequential collection
 
+
 def test_initial_input_covering_several_dimensions_skips_those_questions(tmp_path):
     analyst = FakeAnalyst(
-        extractions=[extraction([
-            ("problem-overview", "Cars park on the lawn"),
-            ("affected-users", "Students and staff"),
-            ("business-impact", "Fines and complaints"),
-        ])],
+        extractions=[
+            extraction(
+                [
+                    ("problem-overview", "Cars park on the lawn"),
+                    ("affected-users", "Students and staff"),
+                    ("business-impact", "Fines and complaints"),
+                ]
+            )
+        ],
     )
     wf = make_workflow(tmp_path, analyst)
     wf.start()
@@ -130,6 +136,7 @@ def test_empty_extraction_answer_is_not_stored(tmp_path):
 
 # ---------------------------------------------------------------- clarification, unknown, empty, corrections
 
+
 def test_ambiguous_answer_asks_clarification_and_keeps_question_pending(tmp_path):
     analyst = FakeAnalyst(
         extractions=[extraction([("problem-overview", "Parking")])],
@@ -188,11 +195,15 @@ def test_empty_initial_description_asks_again(tmp_path):
 
 def test_correction_overwrites_the_corrected_answer_and_preserves_unrelated_ones(tmp_path):
     analyst = FakeAnalyst(
-        extractions=[extraction([
-            ("problem-overview", "Parking chaos"),
-            ("frequency", "Daily"),
-            ("affected-users", "Students"),
-        ])],
+        extractions=[
+            extraction(
+                [
+                    ("problem-overview", "Parking chaos"),
+                    ("frequency", "Daily"),
+                    ("affected-users", "Students"),
+                ]
+            )
+        ],
         responses=[answered("Actually it is weekly", corrections=[("frequency", "Weekly")])],
     )
     wf = make_workflow(tmp_path, analyst)
@@ -218,6 +229,7 @@ def test_correction_to_still_pending_question_is_ignored(tmp_path):
 
 
 # ---------------------------------------------------------------- refinement and approval
+
 
 def fully_answered_analyst(**kwargs):
     """Extraction answers the first; scripted replies answer the other eight."""
@@ -272,10 +284,13 @@ def test_rejection_asks_for_details_and_returns_to_refinement(tmp_path):
     from ideation_agent.core.agent import ImprovementInterpretation
 
     # Reject with no details -> no_details; the details reply -> clear update.
-    analyst = fully_answered_analyst(decisions=["reject"], improvements=[
-        ImprovementInterpretation(status="no_details"),
-        improvement([("frequency", "Several times a day")]),
-    ])
+    analyst = fully_answered_analyst(
+        decisions=["reject"],
+        improvements=[
+            ImprovementInterpretation(status="no_details"),
+            improvement([("frequency", "Several times a day")]),
+        ],
+    )
     wf = make_workflow(tmp_path, analyst)
     wf.start()
     wf.submit(DESCRIPTION)
@@ -299,9 +314,12 @@ def test_rejection_asks_for_details_and_returns_to_refinement(tmp_path):
 def test_improvement_updates_affected_answers_and_preserves_the_rest(tmp_path):
     from ideation_agent.core.agent import ImprovementInterpretation
 
-    analyst = fully_answered_analyst(decisions=["improve"], improvements=[
-        improvement([("affected-users", "Visitors and contractors")]),
-    ])
+    analyst = fully_answered_analyst(
+        decisions=["improve"],
+        improvements=[
+            improvement([("affected-users", "Visitors and contractors")]),
+        ],
+    )
     wf = make_workflow(tmp_path, analyst)
     wf.start()
     wf.submit(DESCRIPTION)
@@ -321,10 +339,13 @@ def test_improvement_updates_affected_answers_and_preserves_the_rest(tmp_path):
 def test_ambiguous_improvement_asks_one_clarification_before_applying(tmp_path):
     from ideation_agent.core.agent import ImprovementInterpretation
 
-    analyst = fully_answered_analyst(decisions=["improve"], improvements=[
-        ImprovementInterpretation(status="ambiguous", clarification="Which group is affected?"),
-        improvement([("affected-users", "Visitors")]),
-    ])
+    analyst = fully_answered_analyst(
+        decisions=["improve"],
+        improvements=[
+            ImprovementInterpretation(status="ambiguous", clarification="Which group is affected?"),
+            improvement([("affected-users", "Visitors")]),
+        ],
+    )
     wf = make_workflow(tmp_path, analyst)
     wf.start()
     wf.submit(DESCRIPTION)
@@ -342,6 +363,7 @@ def test_ambiguous_improvement_asks_one_clarification_before_applying(tmp_path):
 
 
 # ---------------------------------------------------------------- artifact generation
+
 
 def test_approval_writes_artifact_and_marks_done(tmp_path):
     analyst = fully_answered_analyst(decisions=["approve"])
@@ -367,9 +389,12 @@ def test_approval_writes_artifact_and_marks_done(tmp_path):
 
 
 def test_no_artifact_without_explicit_approval(tmp_path):
-    analyst = fully_answered_analyst(decisions=["improve"], improvements=[
-        improvement([("frequency", "Weekly")]),
-    ])
+    analyst = fully_answered_analyst(
+        decisions=["improve"],
+        improvements=[
+            improvement([("frequency", "Weekly")]),
+        ],
+    )
     wf = make_workflow(tmp_path, analyst)
     wf.start()
     wf.submit(DESCRIPTION)
@@ -447,6 +472,7 @@ def test_submitting_after_done_does_not_change_anything(tmp_path):
 
 # ---------------------------------------------------------------- persistence and resume
 
+
 def test_resume_in_a_new_process_keeps_answers_and_does_not_reask(tmp_path):
     first = FakeAnalyst(
         extractions=[extraction([("problem-overview", "Parking"), ("affected-users", "Students")])],
@@ -493,6 +519,7 @@ def test_state_save_is_atomic_and_round_trips(tmp_path):
 
 # ---------------------------------------------------------------- graph runner
 
+
 def test_graph_rejects_unknown_route_and_detects_loops():
     from ideation_agent.core.graph import StateGraph, Turn, MAX_STEPS
 
@@ -513,15 +540,24 @@ def test_build_graph_registers_the_eleven_spec_nodes_and_the_two_prefill_nodes()
     from ideation_agent.core.workflow import build_graph
 
     assert set(build_graph().nodes) == {
-        "prefill_from_background", "confirm_prefilled_answers",
-        "initialize_artifact", "extract_problem_context", "update_question_answers",
-        "check_question_completeness", "ask_next_question", "process_user_response",
-        "refine_problem_statement", "request_approval", "process_improvements",
-        "generate_artifact", "complete_workflow",
+        "prefill_from_background",
+        "confirm_prefilled_answers",
+        "initialize_artifact",
+        "extract_problem_context",
+        "update_question_answers",
+        "check_question_completeness",
+        "ask_next_question",
+        "process_user_response",
+        "refine_problem_statement",
+        "request_approval",
+        "process_improvements",
+        "generate_artifact",
+        "complete_workflow",
     }
 
 
 # ---------------------------------------------------------------- markdown rendering
+
 
 def test_markdown_marks_unknown_answers_and_escapes_table_cells():
     from ideation_agent.artifacts.problem_statement.spec import render_artifact as render_markdown

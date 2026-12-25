@@ -44,7 +44,9 @@ def _is_missing_model(exc: BaseException) -> bool:
 
 def _is_connection_error(exc: BaseException) -> bool:
     names = {cls.__name__ for cls in type(exc).__mro__}
-    return bool(names & {"ConnectError", "ConnectionError", "ConnectTimeout"}) or "connection refused" in str(exc).lower()
+    return (
+        bool(names & {"ConnectError", "ConnectionError", "ConnectTimeout"}) or "connection refused" in str(exc).lower()
+    )
 
 
 def describe_failure(exc: BaseException, model_id: str, host: str) -> str:
@@ -55,6 +57,7 @@ def describe_failure(exc: BaseException, model_id: str, host: str) -> str:
         return f"Could not reach Ollama at {host}. Check that `ollama serve` is running."
     detail = " ".join(str(exc).split())[:200] or type(exc).__name__
     return f"The model did not return a usable reply ({detail})."
+
 
 # Rules every artifact shares. Artifact-specific rules live in the spec's system prompt.
 COMMON_RULES = (
@@ -94,9 +97,7 @@ class ResponseInterpretation(BaseModel):
         "unknown: the user says they do not know. ambiguous: the reply is unclear or incomplete."
     )
     answer: str | None = Field(default=None, description="The answer to the current question, if answered.")
-    clarification: str | None = Field(
-        default=None, description="One short clarification question, if ambiguous."
-    )
+    clarification: str | None = Field(default=None, description="One short clarification question, if ambiguous.")
     corrections: list[QuestionAnswer] = Field(
         default_factory=list,
         description="Changes the user made to OTHER, previously answered questions.",
@@ -161,7 +162,7 @@ def format_questions(questions: list[dict]) -> str:
             value = "(user does not know)"
         else:
             value = q["answer"]
-        lines.append(f'- id: {q["id"]}\n  question: {q["question"]}\n  current answer: {value}')
+        lines.append(f"- id: {q['id']}\n  question: {q['question']}\n  current answer: {value}")
     return "\n".join(lines)
 
 

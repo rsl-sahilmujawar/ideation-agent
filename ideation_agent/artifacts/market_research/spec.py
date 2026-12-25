@@ -31,15 +31,29 @@ _NO_ANSWER = re.compile(
 )
 
 QUESTION_BANK: tuple[QuestionSpec, ...] = (
-    QuestionSpec("market-definition", "Which market or product category are you looking at, and how is it divided into segments or customer groups?"),
+    QuestionSpec(
+        "market-definition",
+        "Which market or product category are you looking at, and how is it divided into segments or customer groups?",
+    ),
     QuestionSpec("target-users", "Who are the target users or customers within those segments?"),
     QuestionSpec("user-jobs", "What jobs are those users trying to get done, and what outcomes do they want?"),
-    QuestionSpec("current-alternatives", "How do those users get the job done today, and what do they use or do instead?"),
-    QuestionSpec("competitors", "Which companies or products compete directly with your idea, and which are indirect substitutes?"),
+    QuestionSpec(
+        "current-alternatives", "How do those users get the job done today, and what do they use or do instead?"
+    ),
+    QuestionSpec(
+        "competitors",
+        "Which companies or products compete directly with your idea, and which are indirect substitutes?",
+    ),
     QuestionSpec("differentiation", "What do you believe would set your offering apart from these alternatives?"),
-    QuestionSpec("market-size", "What is known about the size of this market? Include figures only if you have a source for them."),
+    QuestionSpec(
+        "market-size",
+        "What is known about the size of this market? Include figures only if you have a source for them.",
+    ),
     QuestionSpec("trends", "What trends are affecting this market? Include evidence only if you have a source for it."),
-    QuestionSpec("sources", "What sources do you have for this research, such as reports, studies, data or interviews? List them."),
+    QuestionSpec(
+        "sources",
+        "What sources do you have for this research, such as reports, studies, data or interviews? List them.",
+    ),
 )
 
 SYSTEM_PROMPT = """\
@@ -98,7 +112,9 @@ class MarketDraft(BaseModel):
         default_factory=list,
         description="Competitors and alternatives named in the answers. Do not add any the user did not name.",
     )
-    differentiation: list[str] = Field(default_factory=list, description="Hypotheses about what could set the offering apart.")
+    differentiation: list[str] = Field(
+        default_factory=list, description="Hypotheses about what could set the offering apart."
+    )
     web_findings: list[WebFinding] = Field(
         default_factory=list,
         description="Facts found by the web research step, each with its URL. Empty when there is no research.",
@@ -106,6 +122,7 @@ class MarketDraft(BaseModel):
 
 
 # ---------------------------------------------------------------- rendering
+
 
 def _flat(text: str | None) -> str:
     return " ".join((text or "").split())
@@ -240,7 +257,9 @@ def render_body(state: dict) -> str:
     ]
     sources = _answer(state, "sources")
     body.append(f"- Provided by the user: {sources}" if sources else f"- {TBD} No sources were provided by the user.")
-    for url in dict.fromkeys(f["url"].strip() for f in draft.get("web_findings") or [] if _is_http_url(f.get("url") or "")):
+    for url in dict.fromkeys(
+        f["url"].strip() for f in draft.get("web_findings") or [] if _is_http_url(f.get("url") or "")
+    ):
         body.append(f"- Web: {url}")
     return "\n".join(body) + "\n"
 

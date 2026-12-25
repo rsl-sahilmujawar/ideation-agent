@@ -27,14 +27,20 @@ _NO_ANSWER = re.compile(
 )
 
 QUESTION_BANK: tuple[QuestionSpec, ...] = (
-    QuestionSpec("goals-outcomes", "Which business outcomes must this initiative achieve? Name each one in a sentence."),
+    QuestionSpec(
+        "goals-outcomes", "Which business outcomes must this initiative achieve? Name each one in a sentence."
+    ),
     QuestionSpec("goals-justification", "Why does each outcome matter to the business?"),
     QuestionSpec("goals-audience", "Who benefits from each outcome: which users, customers or stakeholders?"),
     QuestionSpec("goals-priority", "How important is each outcome: high, medium or low?"),
-    QuestionSpec("goals-metrics", "How will you know each outcome has been achieved? Include numbers only if you know them."),
+    QuestionSpec(
+        "goals-metrics", "How will you know each outcome has been achieved? Include numbers only if you know them."
+    ),
     QuestionSpec("goals-timeline", "By when should each outcome be achieved?"),
     QuestionSpec("goals-dependencies", "What must be in place first for each outcome to happen?"),
-    QuestionSpec("goals-constraints", "What business constraints must the goals respect, such as budget, policy or regulation?"),
+    QuestionSpec(
+        "goals-constraints", "What business constraints must the goals respect, such as budget, policy or regulation?"
+    ),
 )
 
 SYSTEM_PROMPT = """\
@@ -87,6 +93,7 @@ class BusinessGoalsDraft(BaseModel):
 
 
 # ---------------------------------------------------------------- rendering
+
 
 def _flat(text: str | None) -> str:
     return " ".join((text or "").split())

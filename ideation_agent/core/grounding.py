@@ -18,8 +18,21 @@ MIN_GROUNDED_SHARE = 0.8
 
 # Replies that mean "no answer". An extracted answer like this is not an answer: the question stays pending.
 NON_ANSWERS = {
-    "unknown", "not known", "not yet known", "n a", "na", "none", "not provided", "not specified", "not stated",
-    "not mentioned", "not applicable", "no answer", "tbd", "not given", "not available",
+    "unknown",
+    "not known",
+    "not yet known",
+    "n a",
+    "na",
+    "none",
+    "not provided",
+    "not specified",
+    "not stated",
+    "not mentioned",
+    "not applicable",
+    "no answer",
+    "tbd",
+    "not given",
+    "not available",
 }
 
 STOPWORDS = set(

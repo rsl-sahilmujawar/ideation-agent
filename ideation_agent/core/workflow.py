@@ -36,9 +36,7 @@ NODE_COMPLETE = "complete_workflow"
 IMPROVE_PROMPT = "What would you like changed? Describe what is missing or incorrect."
 MODEL_ERROR_PREFIX = "Model error:"
 PREFILL_INTRO = "I filled in these answers from your earlier approved documents:"
-PREFILL_QUESTION = (
-    "Reply 'ok' to keep them, 'ask me' to answer these questions yourself, or tell me what to change."
-)
+PREFILL_QUESTION = "Reply 'ok' to keep them, 'ask me' to answer these questions yourself, or tell me what to change."
 MIN_QUOTE_CHARS = 12  # a shorter "quote" matches too easily to prove anything
 MAX_QUOTE_SHOWN = 160
 MAX_HISTORY = 30  # turns /back can undo, per artifact
@@ -49,6 +47,7 @@ UNDONE_MESSAGE = "Undone. Back to the previous step."
 
 
 # ---------------------------------------------------------------- helpers
+
 
 def _spec(turn: Turn) -> ArtifactSpec:
     return turn.context["spec"]
@@ -72,9 +71,28 @@ def _is_blank(text: str | None) -> bool:
 # A plain yes is approval. It is decided here, not by the model, so a model that reads "yes"
 # as a change request cannot keep the approval question open forever.
 _AFFIRMATIVE = {
-    "y", "yes", "yes.", "yeah", "yep", "ok", "okay", "approve", "approved", "accept", "looks good",
-    "yes looks good", "yes that is accurate", "yes that's accurate", "that is accurate", "that's accurate",
-    "that is correct", "that's correct", "correct", "accurate", "yes approve", "yes, approve",
+    "y",
+    "yes",
+    "yes.",
+    "yeah",
+    "yep",
+    "ok",
+    "okay",
+    "approve",
+    "approved",
+    "accept",
+    "looks good",
+    "yes looks good",
+    "yes that is accurate",
+    "yes that's accurate",
+    "that is accurate",
+    "that's accurate",
+    "that is correct",
+    "that's correct",
+    "correct",
+    "accurate",
+    "yes approve",
+    "yes, approve",
 }
 
 
@@ -122,6 +140,7 @@ def _apply_updates(turn: Turn, updates: list[dict], overwrite: bool) -> None:
 
 
 # ---------------------------------------------------------------- nodes
+
 
 def initialize_artifact(turn: Turn) -> str:
     """State is created by the caller. Show the first prompt and wait."""
@@ -391,6 +410,7 @@ def build_graph() -> StateGraph:
 
 # ---------------------------------------------------------------- facade
 
+
 @dataclass
 class WorkflowResult:
     messages: list[str]
@@ -463,9 +483,13 @@ class ArtifactWorkflow:
         qid = self.current_question
         if qid is not None:
             question = st.question_entry(self.state, qid)["question"]
-            return self._run(NODE_CHECK, None, before=lambda s: _mark_unknown(s, qid), note=f"{SKIPPED_PREFIX} {question}")
+            return self._run(
+                NODE_CHECK, None, before=lambda s: _mark_unknown(s, qid), note=f"{SKIPPED_PREFIX} {question}"
+            )
         if resume_at == NODE_EXTRACT and not self.done:
-            return self._run(NODE_PREFILL, None, note=f"{SKIPPED_PREFIX} the description. I will ask each question in turn.")
+            return self._run(
+                NODE_PREFILL, None, note=f"{SKIPPED_PREFIX} the description. I will ask each question in turn."
+            )
         return self._result([f"{NOTHING_PREFIX} skip here. /skip works when I have asked you a question."], paused=True)
 
     def back(self) -> WorkflowResult | None:

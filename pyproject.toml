@@ -1,0 +1,72 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ideation-agent"
+version = "0.1.0"
+description = "Interviews the user and writes a project's ideation documents, one approved artifact at a time."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.14,<3",
+    "strands-agents[ollama]>=1.70,<2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=2.5,<3",
+    "pytest>=9.2,<10",
+    "pytest-cov>=7.1,<8",
+    "ruff>=0.17.8,<0.18",
+]
+
+[project.scripts]
+ideation-agent = "ideation_agent.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["ideation_agent*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W",  # pycodestyle, pyflakes
+    "I",            # import order
+    "N",            # naming
+    "ANN",          # annotations
+    "B",            # likely bugs
+    "C4", "SIM", "UP", "PTH",  # simpler, current idioms
+    "C90",          # complexity
+    "S",            # security
+    "RUF",
+]
+ignore = [
+    "RUF001", "RUF002",  # the terminal UI uses typographic characters on purpose
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ANN", "S", "E501", "RUF005", "RUF012"]
+
+[tool.mypy]
+strict = true
+files = ["ideation_agent"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: runs against the real Ollama model (slow; needs ollama serve)"]
+
+[tool.coverage.run]
+source = ["ideation_agent"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true

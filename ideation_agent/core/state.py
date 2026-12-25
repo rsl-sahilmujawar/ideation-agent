@@ -38,9 +38,7 @@ def new_state(spec: ArtifactSpec) -> State:
         "status": IN_PROGRESS,
         "detail": "",
         "draft": None,
-        "questions": [
-            {"id": q.id, "question": q.question, "answer": None, "status": PENDING} for q in spec.questions
-        ],
+        "questions": [{"id": q.id, "question": q.question, "answer": None, "status": PENDING} for q in spec.questions],
         "workflow": {
             "resume_at": RESUME_AT_START,
             "current_question": None,
