@@ -23,8 +23,16 @@ The order is defined by `STAGES` in `ideation_agent/artifacts/__init__.py`.
 
 ## Run it
 
+Python 3.12 or later. Once, from the repository root:
+
 ```bash
-cd ~/Downloads/ideation-agent
+python3.12 -m venv .venv
+./.venv/bin/pip install -e ".[dev]"
+```
+
+Then:
+
+```bash
 ./.venv/bin/python -m ideation_agent --project ./output/my-project
 ```
 
@@ -32,6 +40,7 @@ Requirements: `ollama serve` running, and the model pulled (`ollama pull llama3.
 Set `IDEATION_MODEL` or pass `--model` to use another model, and `OLLAMA_HOST` or `--host` for a non-default server.
 `--num-ctx` (or `IDEATION_NUM_CTX`) sets the context window asked of Ollama, in tokens; the default is 16,384.
 
+- `--log-file run.log` records each model call's duration and any failure, without your text.
 - Type your message at the `You ›` prompt. Type `/quit` to stop. Progress is kept.
 - Re-running with the same `--project` resumes at the stage and question where you stopped.
 - Output follows the target sequence. Intermediate artifact files are generated as their specs are merged.
@@ -55,36 +64,23 @@ to drafting.
 
 ```
 ideation_agent/
-  __main__.py              single entry point (python -m ideation_agent)
-  pipeline.py              runs the stages in order; chains them on approval; restart-safe
-  core/                    shared engine, used by every artifact
-    spec.py                ArtifactSpec: what defines one artifact (questions, prompts, draft shape, renderers)
-    graph.py               small StateGraph runner: named nodes, conditional routes, pause and resume
-    workflow.py            the workflow nodes (the eleven spec nodes plus two for pre-filling), and ArtifactWorkflow (persistence and resume)
-    state.py               state schema, question helpers, atomic JSON save and load
-    agent.py               the Strands agent on Ollama, configured from a spec; structured-output models
-  artifacts/               one folder per artifact; each defines a SPEC
-    __init__.py            STAGES: the pipeline order
-    problem_statement/spec.py
-    market_research/spec.py
-    business_goals/spec.py
-    product_vision/spec.py
-    feasibility_study/spec.py
-    risk_assessment/spec.py
-    proof_of_concept/spec.py
+  __main__.py     entry point: options, wiring, session loop
+  pipeline.py     runs the stages in order; session commands
+  background.py   what a stage is told about earlier ones
+  status.py       the text of /status
+  ui.py           terminal output
+  core/           shared engine, used by every artifact
+  artifacts/      one folder per artifact, each with a SPEC; STAGES sets the order
+  tools/          web search and page reading for Market Research
 tests/
-  fakes.py                 scripted analysts for deterministic tests
-  test_workflow.py         Problem Statement workflow
-  test_market_research.py  Market Research render guard and workflow
-  test_business_goals.py   Business Goals spec and workflow
-  test_product_vision.py   Product Vision spec and workflow
-  test_feasibility_study.py Feasibility Study spec and workflow
-  test_risk_assessment.py  Risk Assessment rating, render and workflow
-  test_proof_of_concept.py Proof of Concept spec and workflow
-  test_pipeline.py         chaining, restart, skipping, background context
-  test_pipeline_full_chain.py all seven stages chain in one run
-  test_integration_ollama.py   real-model tests (marked `integration`)
+docs/
 ```
+
+Design and rules:
+
+- [High-Level Design](docs/HLD.md): parts, flows and decisions
+- [Low-Level Design](docs/LLD.md): modules, state file, conversation graph and validation rules
+- [Coding Standards](docs/CODING_STANDARDS.md): what CI and reviewers check
 
 **Adding an artifact:** create `artifacts/<name>/spec.py` with questions, prompts, a draft model and renderers,
 expose `SPEC`, and append it to `STAGES` in `artifacts/__init__.py`. No engine code changes are needed.
@@ -191,8 +187,8 @@ Market Research is the only stage with tools. Before drafting, it runs a researc
 - `web_search` uses the Brave Search API. Set `BRAVE_API_KEY` to enable it. Without the key the research step
   is skipped, and the stage drafts from the user's answers only. (Given a search that cannot work, llama3.1
   retried it more than 50 times in one step.)
-- `web_fetch` reads one `http`/`https` page as text, shortened to about 6,000 characters. Binary files and other
-  addresses are refused.
+- `web_fetch` reads one `http`/`https` page as text, shortened to about 6,000 characters. Binary files, other
+  addresses, and hosts on this machine or a private network are refused, on redirects too.
 
 A research step may make at most 6 tool calls. At the limit the step stops and the draft is written without
 research findings, so a model that keeps retrying a failing tool cannot hang the stage.
@@ -215,12 +211,7 @@ in testing, and the result depends on the search key being set.
 ```bash
 ./.venv/bin/python -m pytest -m "not integration"   # deterministic, no model needed
 ./.venv/bin/python -m pytest -m integration -s      # real Ollama model; several minutes
+./.venv/bin/ruff check . && ./.venv/bin/ruff format --check . && ./.venv/bin/mypy
 ```
 
-## Decisions
-
-- **Orchestration:** the repo had no StateGraph of its own, and the spec rules out LangGraph. `core/graph.py` is a
-  small in-house runner with the same shape: named nodes, conditional edges, explicit state. It uses only the standard library.
-- **Structured output:** Strands' `Agent.structured_output` is deprecated, but the non-deprecated call on invocation
-  failed to produce output with llama3.1 during testing. `core/agent.py` keeps the working call.
-- **Output layout:** `<project>/ideation/` and `<project>/.state/`, following the earlier layout.
+CI runs all of these except the integration tests on every pull request.
