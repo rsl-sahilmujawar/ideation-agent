@@ -55,7 +55,14 @@ def _spec(turn: Turn) -> ArtifactSpec:
 
 
 def _background(turn: Turn) -> str | None:
+    """Full text of the earlier approved artifacts. For calls that write or quote: drafting and pre-filling."""
     return turn.context.get("background")
+
+
+def _digest(turn: Turn) -> str | None:
+    """The short form of the same background: earlier stages' questions and the user's answers. For calls that
+    only interpret a reply. Falls back to the full text when no digest was given."""
+    return turn.context.get("digest") or turn.context.get("background")
 
 
 def _is_blank(text: str | None) -> bool:
@@ -127,7 +134,7 @@ def extract_problem_context(turn: Turn) -> str:
         return turn.pause(NODE_EXTRACT, "I did not receive a description. Please describe what you want to document.")
     description = text.strip()
     turn.state["workflow"]["initial_description"] = description
-    result = turn.analyst.extract_context(description, st.answer_summary(turn.state), _background(turn))
+    result = turn.analyst.extract_context(description, st.answer_summary(turn.state), _digest(turn))
     # Keep only answers the description supports. A dropped answer is simply asked as a question.
     turn.context["updates"] = [
         {"id": a.question_id, "answer": a.answer.strip(), "status": st.ANSWERED}
@@ -210,7 +217,7 @@ def confirm_prefilled_answers(turn: Turn) -> str:
 
     # A change: map it onto the offered questions only. Offered answers it does not touch are kept.
     interp = turn.analyst.interpret_improvement(
-        st.answer_summary(turn.state), _prefill_prompt(turn, offered), text.strip(), _background(turn)
+        st.answer_summary(turn.state), _prefill_prompt(turn, offered), text.strip(), _digest(turn)
     )
     updates = [
         {"id": u.question_id, "answer": u.answer.strip(), "status": st.ANSWERED}
@@ -252,7 +259,7 @@ def process_user_response(turn: Turn) -> str:
     if _is_blank(text):
         return turn.pause(NODE_RESPONSE, f"I did not catch an answer. {entry['question']}")
 
-    interp = turn.analyst.interpret_response(entry, text.strip(), st.answer_summary(turn.state), _background(turn))
+    interp = turn.analyst.interpret_response(entry, text.strip(), st.answer_summary(turn.state), _digest(turn))
     status = interp.status
     if status == "answered" and _is_blank(interp.answer):
         status = "ambiguous"
@@ -312,7 +319,7 @@ def process_improvements(turn: Turn) -> str:
         return turn.pause(NODE_IMPROVE, IMPROVE_PROMPT)
 
     interp = turn.analyst.interpret_improvement(
-        st.answer_summary(turn.state), turn.state["detail"], text.strip(), _background(turn)
+        st.answer_summary(turn.state), turn.state["detail"], text.strip(), _digest(turn)
     )
     if interp.status != "clear":
         return turn.pause(NODE_IMPROVE, interp.clarification or IMPROVE_PROMPT)
@@ -395,7 +402,9 @@ class WorkflowResult:
 class ArtifactWorkflow:
     """Runs one artifact. Owns persistence: state is saved after every turn and survives restarts.
 
-    `background` is read-only context, for example the text of an approved earlier artifact.
+    `background` is read-only context: the full text of earlier approved artifacts, given to the calls that draft
+    or quote. `digest` is its short form (earlier questions and the user's answers), given to the calls that only
+    interpret a reply. Without a digest, every call gets the full text.
     """
 
     def __init__(
@@ -404,10 +413,12 @@ class ArtifactWorkflow:
         analyst: ArtifactAnalyst,
         project_dir: Path,
         background: str | None = None,
+        digest: str | None = None,
     ):
         self.spec = spec
         self.analyst = analyst
         self.background = background
+        self.digest = digest
         self.state_path = project_dir / ".state" / f"{spec.name}.json"
         self.history_path = project_dir / ".state" / f"{spec.name}.history.json"
         self.output_path = project_dir / "ideation" / spec.filename
@@ -502,6 +513,7 @@ class ArtifactWorkflow:
             spec=self.spec,
             output_path=self.output_path,
             background=self.background,
+            digest=self.digest,
         )
         # Nodes change state in place. Keep a copy so a failed model call leaves no half-applied turn.
         snapshot = copy.deepcopy(self.state)

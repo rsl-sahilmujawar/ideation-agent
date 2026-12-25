@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from ...core import state as st
 from ...core.spec import ArtifactSpec, QuestionSpec
-from ...tools import web_fetch, web_search
+from ...tools import search_configured, web_fetch, web_search
 
 UNVERIFIED = "[UNVERIFIED]"
 TBD = "[TBD]"
@@ -265,6 +265,8 @@ SPEC = ArtifactSpec(
     render_preview=render_preview,
     render_artifact=render_artifact,
     tools=(web_search, web_fetch),
+    # Without a search key every search fails, and llama3.1 retries it without end. Skip research instead.
+    research_ready=search_configured,
     # Market facts must come from the user or a sourced web finding, never from earlier artifacts.
     prefill_from_background=False,
 )

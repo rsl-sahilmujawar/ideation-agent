@@ -6,7 +6,15 @@ from ideation_agent.artifacts.market_research.spec import SPEC as MR
 from ideation_agent.artifacts.problem_statement.spec import SPEC as PS
 from ideation_agent.artifacts.product_vision.spec import SPEC as PV
 from ideation_agent.pipeline import Pipeline
-from tests.fakes import FakeAnalyst, FakeMarketAnalyst, FakeProductVisionAnalyst, answered, extraction, improvement
+from tests.fakes import (
+    FakeAnalyst,
+    FakeMarketAnalyst,
+    FakeProductVisionAnalyst,
+    answered,
+    extraction,
+    improvement,
+    unknown,
+)
 
 
 def _factories(ps: FakeAnalyst, mr: FakeMarketAnalyst):
@@ -87,7 +95,48 @@ def test_market_research_receives_the_approved_problem_statement_as_background(t
     assert background is not None
     assert "Problem Statement" in background
     assert "ps answer" in background  # the approved statement text, read from disk
-    assert mr.backgrounds and mr.backgrounds[0] == background
+    # Reading the description is an interpreting call, so it gets the digest, not the full text.
+    assert mr.backgrounds and mr.backgrounds[0] == pipe.current.digest
+
+
+def test_interpreting_calls_get_the_digest_and_drafting_gets_the_full_text(tmp_path):
+    mr = _mr_analyst()  # records the background of every call, refine included
+    pipe = _pipe(tmp_path, _factories(_ps_analyst(), mr))
+    _drive_problem_statement_to_approval(pipe)
+    pipe.submit("Yes, that is accurate")
+    pipe.submit("Campus parking for students")
+    for _ in range(8):
+        pipe.submit("reply")
+
+    full, digest = pipe.current.background, pipe.current.digest
+    assert mr.refine_calls == 1
+    assert mr.backgrounds[-1] == full  # the draft
+    assert set(mr.backgrounds[:-1]) == {digest}  # the description and every reply
+    assert len(digest) < len(full)
+
+
+def test_digest_holds_the_users_answers_only(tmp_path):
+    ps = FakeAnalyst(
+        extractions=[extraction([("problem-overview", "Parking chaos")])],
+        responses=[unknown()] + [answered(f"ps answer {i}") for i in range(7)],
+        decisions=["approve"],
+    )
+    pipe = _pipe(tmp_path, _factories(ps, _mr_analyst()))
+    _drive_problem_statement_to_approval(pipe)
+    pipe.submit("Yes, that is accurate")
+
+    digest = pipe.current.digest
+    assert digest.startswith("### Problem Statement (the user's answers)\n")
+    assert "- What problem are you trying to solve? Parking chaos" in digest
+    assert "In what situation or circumstances" not in digest  # unknown: left out
+    assert "Statement v1" not in digest  # model-written text stays in the full background only
+    assert "Statement v1" in pipe.current.background
+
+
+def test_no_digest_for_the_first_stage(tmp_path):
+    pipe = _pipe(tmp_path, _factories(_ps_analyst(), _mr_analyst()))
+    pipe.start()
+    assert pipe.current.digest is None
 
 
 def test_problem_statement_gets_no_background(tmp_path):

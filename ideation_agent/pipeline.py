@@ -5,7 +5,8 @@
 - When a stage completes during a turn, the next stage starts in the same turn.
 - The current stage is derived from saved state, so a restart resumes the right stage and skips
   completed ones. No separate pipeline state is kept.
-- Each stage receives the text of earlier approved artifacts as read-only background.
+- Each stage receives the text of earlier approved artifacts as read-only background: in full for drafting and
+  pre-filling, and as a digest of the user's answers for the calls that interpret a reply.
 - A reply that starts with "/" is a session command (/help, /status, /skip, /back, /redo), handled here
   without a model call, except that /skip may lead on to drafting.
 """
@@ -79,9 +80,29 @@ class Pipeline:
                 parts.append(f"### {spec.title}\n\n{path.read_text(encoding='utf-8').strip()}")
         return "\n\n".join(parts) or None
 
+    def _digest(self, index: int) -> str | None:
+        """Short background for calls that only interpret a reply: each approved earlier stage's questions and
+        the user's confirmed answers, taken from saved state. Built in code, so it holds nothing the model wrote.
+        Unknown and unanswered questions are left out."""
+        parts = []
+        for spec in self.stages[:index]:
+            saved = st.load_state(self.project_dir / ".state" / f"{spec.name}.json")
+            if not (saved and saved.get("status") == st.DONE and self._artifact_path(spec).is_file()):
+                continue
+            lines = [
+                f"- {q['question']} {' '.join(str(q['answer']).split())}"
+                for q in saved.get("questions", [])
+                if q.get("status") == st.ANSWERED and q.get("answer")
+            ]
+            if lines:
+                parts.append(f"### {spec.title} (the user's answers)\n" + "\n".join(lines))
+        return "\n\n".join(parts) or None
+
     def _open(self, index: int):
         stage = self.stages[index]
-        return stage.open(self.project_dir, self.analyst_factory(stage), self._background(index))
+        return stage.open(
+            self.project_dir, self.analyst_factory(stage), self._background(index), self._digest(index)
+        )
 
     def _all_done_message(self) -> str:
         return f"All stages are complete. Artifacts are in {self.project_dir / 'ideation'}"
