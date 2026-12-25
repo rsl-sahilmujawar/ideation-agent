@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import state as st
 from .agent import AnalystError, ArtifactAnalyst
+from .grounding import is_grounded, is_non_answer
 from .graph import END, PAUSE, StateGraph, Turn
 from .spec import ArtifactSpec
 
@@ -93,6 +94,13 @@ def _quoted_in(quote: str, background: str) -> bool:
     return len(q) >= MIN_QUOTE_CHARS and q in _normalize(background)
 
 
+def _supported(turn: Turn, qid: str, answer: str | None, source: str) -> bool:
+    """A model-written answer is kept only if it is a real answer and adds nothing beyond `source`."""
+    if _is_blank(answer) or is_non_answer(answer):
+        return False
+    return is_grounded(answer, source, st.question_entry(turn.state, qid)["question"])
+
+
 def _valid_id(turn: Turn, qid: str) -> bool:
     return qid in _spec(turn).question_ids
 
@@ -117,12 +125,14 @@ def extract_problem_context(turn: Turn) -> str:
     text = turn.consume()
     if _is_blank(text):
         return turn.pause(NODE_EXTRACT, "I did not receive a description. Please describe what you want to document.")
-    turn.state["workflow"]["initial_description"] = text.strip()
-    result = turn.analyst.extract_context(text.strip(), st.answer_summary(turn.state), _background(turn))
+    description = text.strip()
+    turn.state["workflow"]["initial_description"] = description
+    result = turn.analyst.extract_context(description, st.answer_summary(turn.state), _background(turn))
+    # Keep only answers the description supports. A dropped answer is simply asked as a question.
     turn.context["updates"] = [
         {"id": a.question_id, "answer": a.answer.strip(), "status": st.ANSWERED}
         for a in result.answers
-        if _valid_id(turn, a.question_id) and not _is_blank(a.answer)
+        if _valid_id(turn, a.question_id) and _supported(turn, a.question_id, a.answer, description)
     ]
     turn.context["overwrite"] = False
     return NODE_PREFILL
@@ -145,7 +155,9 @@ def prefill_from_background(turn: Turn) -> str:
     quotes: dict[str, str] = {}
     for item in result.answers:
         qid, answer = item.question_id, (item.answer or "").strip()
-        if qid not in pending or qid in offered or not answer or not _quoted_in(item.quote or "", background):
+        if qid not in pending or qid in offered or not _quoted_in(item.quote or "", background):
+            continue
+        if not _supported(turn, qid, answer, item.quote):  # the answer may not say more than its quote
             continue
         st.set_answer(turn.state, qid, answer, st.ANSWERED)
         offered.append(qid)
@@ -256,7 +268,9 @@ def process_user_response(turn: Turn) -> str:
     # Corrections apply only to questions that already have an answer. The user's own
     # correction may overwrite them; anything aimed at a pending question is ignored.
     for corr in interp.corrections:
-        if not _valid_id(turn, corr.question_id) or corr.question_id == qid or _is_blank(corr.answer):
+        if not _valid_id(turn, corr.question_id) or corr.question_id == qid:
+            continue
+        if not _supported(turn, corr.question_id, corr.answer, text):
             continue
         if st.question_entry(turn.state, corr.question_id)["status"] == st.PENDING:
             continue

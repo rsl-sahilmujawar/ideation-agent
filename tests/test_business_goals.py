@@ -112,7 +112,7 @@ def _analyst(**kwargs):
 def _start(tmp_path, analyst):
     wf = ArtifactWorkflow(SPEC, analyst, tmp_path)
     wf.start()
-    wf.submit("Campus parking for students")
+    wf.submit("Cut search time for students who need campus parking")
     return wf
 
 

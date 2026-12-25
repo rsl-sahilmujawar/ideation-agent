@@ -103,7 +103,7 @@ def test_full_flow_writes_risk_assessment_after_approval(tmp_path):
     )
     wf = ArtifactWorkflow(SPEC, analyst, tmp_path)
     wf.start()
-    wf.submit("Adoption is my main worry")
+    wf.submit("Adoption is my main worry: students may not adopt it")
     for _ in range(6):
         wf.submit("reply")
     assert analyst.refine_calls == 1

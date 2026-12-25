@@ -61,21 +61,17 @@ def test_preview_uses_the_draft_summary():
     assert render_preview(state) == "The solution is not yet confirmed."
 
 
-def test_unknown_answers_do_not_become_confirmed_findings(tmp_path):
-    analyst = FakeFeasibilityAnalyst(
-        extractions=[extraction([("technical-integration", "Unknown")])],
-        responses=[answered("A documented answer")] * 11,
-        decisions=["approve"],
-    )
+def test_an_extracted_unknown_is_asked_not_stored_as_an_answer(tmp_path):
+    # The model often maps an unanswered question to "Unknown". Stored as an answer, that would hide the
+    # question for good; instead it stays pending and is asked.
+    analyst = FakeFeasibilityAnalyst(extractions=[extraction([("technical-integration", "Unknown")])])
     workflow = ArtifactWorkflow(SPEC, analyst, tmp_path)
     workflow.start()
-    workflow.submit("The proposed solution tracks tasks")
-    for _ in range(11):
-        workflow.submit("reply")
+    result = workflow.submit("The proposed solution tracks tasks")
 
-    draft = analyst.draft
-    assert draft.overall_recommendation == "Insufficient Information"
-    assert draft.technical.missing_information
+    assert st.question_entry(workflow.state, "technical-integration")["status"] == "pending"
+    assert workflow.state["workflow"]["current_question"] == "technical-integration"
+    assert result.messages[-1] == st.question_entry(workflow.state, "technical-integration")["question"]
 
 
 def test_workflow_writes_feasibility_artifact_after_approval(tmp_path):
@@ -86,7 +82,7 @@ def test_workflow_writes_feasibility_artifact_after_approval(tmp_path):
     )
     workflow = ArtifactWorkflow(SPEC, analyst, tmp_path)
     workflow.start()
-    workflow.submit("A web task tracking solution")
+    workflow.submit("A web task tracking solution with existing SSO integration")
     for _ in range(11):
         workflow.submit("reply")
 
@@ -107,7 +103,7 @@ def test_feasibility_resume_keeps_saved_state(tmp_path):
     )
     workflow = ArtifactWorkflow(SPEC, analyst, tmp_path)
     workflow.start()
-    workflow.submit("A web task tracking solution")
+    workflow.submit("A web task tracking solution with existing SSO integration")
     workflow.submit("The SSO provider must be supported")
 
     resumed = ArtifactWorkflow(SPEC, FakeFeasibilityAnalyst(), tmp_path)

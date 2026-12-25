@@ -11,6 +11,10 @@ from ideation_agent.core.workflow import ArtifactWorkflow
 from tests.fakes import FakeAnalyst, ambiguous, answered, extraction, improvement, unknown
 
 
+# The scripted extractions below may only claim what the user's description says (see core/grounding.py).
+DESCRIPTION = "Parking chaos hits students daily, sometimes weekly."
+
+
 def make_workflow(tmp_path, analyst):
     return ArtifactWorkflow(SPEC, analyst, tmp_path)
 
@@ -68,7 +72,7 @@ def test_initial_input_covering_several_dimensions_skips_those_questions(tmp_pat
     )
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    result = wf.submit("Students and staff park on the lawn and we get fines and complaints.")
+    result = wf.submit("Cars park on the lawn: students and staff do it and we get fines and complaints.")
 
     s = statuses(wf)
     assert s["problem-overview"] == s["affected-users"] == s["business-impact"] == "answered"
@@ -111,7 +115,7 @@ def test_llm_returned_unknown_question_ids_are_ignored(tmp_path):
     analyst = FakeAnalyst(extractions=[extraction([("made-up-id", "x"), ("frequency", "Weekly")])])
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     assert statuses(wf)["frequency"] == "answered"
     assert "made-up-id" not in statuses(wf)
 
@@ -120,7 +124,7 @@ def test_empty_extraction_answer_is_not_stored(tmp_path):
     analyst = FakeAnalyst(extractions=[extraction([("frequency", "   ")])])
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     assert statuses(wf)["frequency"] == "pending"
 
 
@@ -193,7 +197,7 @@ def test_correction_overwrites_the_corrected_answer_and_preserves_unrelated_ones
     )
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     assert st.question_entry(wf.state, "frequency")["answer"] == "Daily"
     wf.submit("Actually it is weekly")
     assert st.question_entry(wf.state, "frequency")["answer"] == "Weekly"
@@ -229,7 +233,7 @@ def test_all_questions_answered_produces_statement_and_waits_for_approval(tmp_pa
     analyst = fully_answered_analyst()
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     for _ in range(8):
         wf.submit("reply")
     assert all(s == "answered" for s in statuses(wf).values())
@@ -243,7 +247,7 @@ def test_approval_prompt_contains_statement_and_approval_question(tmp_path):
     analyst = fully_answered_analyst()
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     for _ in range(7):
         wf.submit("reply")
     result = wf.submit("reply")
@@ -257,7 +261,7 @@ def test_unknown_and_answered_mix_still_reaches_refinement(tmp_path):
     analyst = FakeAnalyst(extractions=[extraction([("problem-overview", "P")])], responses=responses)
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     for _ in range(8):
         wf.submit("reply")
     assert analyst.refine_calls == 1
@@ -274,7 +278,7 @@ def test_rejection_asks_for_details_and_returns_to_refinement(tmp_path):
     ])
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     for _ in range(8):
         wf.submit("reply")
     assert analyst.refine_calls == 1
@@ -300,7 +304,7 @@ def test_improvement_updates_affected_answers_and_preserves_the_rest(tmp_path):
     ])
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     for _ in range(8):
         wf.submit("reply")
     before = {q["id"]: q["answer"] for q in wf.state["questions"]}
@@ -323,7 +327,7 @@ def test_ambiguous_improvement_asks_one_clarification_before_applying(tmp_path):
     ])
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     for _ in range(8):
         wf.submit("reply")
     before = st.question_entry(wf.state, "affected-users")["answer"]
@@ -343,7 +347,7 @@ def test_approval_writes_artifact_and_marks_done(tmp_path):
     analyst = fully_answered_analyst(decisions=["approve"])
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     for _ in range(8):
         wf.submit("reply")
     result = wf.submit("Yes, that is right")
@@ -368,7 +372,7 @@ def test_no_artifact_without_explicit_approval(tmp_path):
     ])
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     for _ in range(8):
         wf.submit("reply")
     wf.submit("Change the frequency")
@@ -397,7 +401,7 @@ def test_existing_artifact_is_not_overwritten_without_confirmation(tmp_path):
     analyst = fully_answered_analyst(decisions=["approve"])
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     for _ in range(8):
         wf.submit("reply")
     result = wf.submit("approve")
@@ -418,7 +422,7 @@ def test_existing_artifact_is_replaced_when_user_confirms(tmp_path):
     analyst = fully_answered_analyst(decisions=["approve"])
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     for _ in range(8):
         wf.submit("reply")
     wf.submit("approve")
@@ -431,7 +435,7 @@ def test_submitting_after_done_does_not_change_anything(tmp_path):
     analyst = fully_answered_analyst(decisions=["approve"])
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     for _ in range(8):
         wf.submit("reply")
     wf.submit("approve")
@@ -472,7 +476,7 @@ def test_state_file_records_resume_point_after_each_turn(tmp_path):
     analyst = FakeAnalyst(extractions=[extraction([("problem-overview", "P")])])
     wf = make_workflow(tmp_path, analyst)
     wf.start()
-    wf.submit("desc")
+    wf.submit(DESCRIPTION)
     saved = json.loads((tmp_path / ".state" / "problem-statement.json").read_text())
     assert saved["workflow"]["resume_at"] == "process_user_response"
     assert saved["workflow"]["current_question"] == "problem-context"
