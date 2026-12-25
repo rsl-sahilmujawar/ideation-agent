@@ -78,7 +78,7 @@ def test_extraction_returns_only_known_question_ids_and_finds_obvious_facts():
 
 @requires_ollama
 def test_full_pipeline_problem_statement_then_market_research_with_real_model(tmp_path):
-    pipe = Pipeline(tmp_path, _agent_factory)
+    pipe = Pipeline(tmp_path, _agent_factory, stages=(PS, MR))  # the replies below cover these two only
     result = pipe.start()
     result = pipe.submit(DESCRIPTION)
 
